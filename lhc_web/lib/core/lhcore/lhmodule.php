@@ -115,7 +115,35 @@ class erLhcoreClassModule{
                         is_array(erConfigClassLhConfig::getInstance()->getSetting('site', 'default_admin_site_access', false)) &&
                         in_array(erLhcoreClassSystem::instance()->SiteAccess,erConfigClassLhConfig::getInstance()->getSetting('site', 'default_admin_site_access', false))
                     ) ) {
-                    header("Content-Security-Policy: frame-ancestors 'self' ". (self::$validIframeDomains === false ? '' : self::$validIframeDomains));
+                    $cspDirectives = array(
+                        "frame-ancestors 'self'" . (self::$validIframeDomains === false || trim((string)self::$validIframeDomains) === '' ? '' : ' ' . rtrim(trim((string)self::$validIframeDomains), ';'))
+                    );
+
+                    if (isset($currentUser) && (!is_array(self::$cspSettings) || !isset(self::$cspSettings['enabled']) || !empty(self::$cspSettings['enabled']))) {
+                        $cspConfig = is_array(self::$cspSettings) ? self::$cspSettings : array();
+                        $moduleCsp = isset($Params['module']['csp']) && is_array($Params['module']['csp']) ? $Params['module']['csp'] : array();
+
+                        $cspDefaultDirectives = array(
+                            'script_src' => array('directive' => 'script-src', 'default' => "'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com"),
+                            'style_src' => array('directive' => 'style-src', 'default' => "'self' 'unsafe-inline'"),
+                            'connect_src' => array('directive' => 'connect-src', 'default' => "'self' https://maps.googleapis.com"),
+                        );
+
+                        foreach ($cspDefaultDirectives as $cspKey => $cspDef) {
+                            $cspValue = isset($cspConfig[$cspKey]) ? trim((string)$cspConfig[$cspKey]) : $cspDef['default'];
+                            if ($cspValue !== '') {
+                                if (isset($moduleCsp[$cspKey]) && trim((string)$moduleCsp[$cspKey]) !== '') {
+                                    $cspValue = rtrim($cspValue, ';') . ' ' . rtrim(trim((string)$moduleCsp[$cspKey]), ';');
+                                }
+                                $cspDirectives[] = $cspDef['directive'] . ' ' . rtrim($cspValue, ';');
+                            }
+                        }
+
+                        $cspDirectives[] = "object-src 'none'";
+                        $cspDirectives[] = "base-uri 'self'";
+                    }
+
+                    header('Content-Security-Policy: ' . implode('; ', $cspDirectives));
                 }
 
             	if (isset($currentUser) && $currentUser->isLogged() && ($timeZone = $currentUser->getUserTimeZone()) != '') {    
@@ -683,6 +711,7 @@ class erLhcoreClassModule{
         }
 
         self::$validIframeDomains = $cfg->getSetting('site', 'allow_iframe_domain', false);
+        self::$cspSettings = $cfg->getSetting('site', 'csp', false);
 
         $url = erLhcoreClassURL::getInstance();
 
@@ -756,6 +785,7 @@ class erLhcoreClassModule{
     public static $dateHourFormat = NULL;
     public static $dateDateHourFormat = NULL;
     public static $validIframeDomains = NULL;
+    public static $cspSettings = NULL;
 }
 
 ?>

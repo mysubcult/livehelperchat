@@ -666,8 +666,11 @@ class erLhcoreClassBBCodePlain
 
         $prepend = '';
 
-        if (isset($matches[1]) && $matches[1] != '' && !empty(self::esc_url($matches[1]))) {
-            $prepend = $matches[1];
+        if (isset($matches[1]) && $matches[1] != '') {
+            $href = self::esc_url(htmlspecialchars_decode(trim($matches[1]), ENT_QUOTES));
+            if (!empty($href)) {
+                $prepend = $href;
+            }
         }
 
         if (strpos($url,'http://') === false && strpos($url,'https://') === false) {
@@ -1024,20 +1027,20 @@ class erLhcoreClassBBCodePlain
 
         $ret = preg_replace_callback('/\[url\="?(.*?)"?\](.*?)\[\/url\]/ms', "erLhcoreClassBBCodePlain::_make_url_embed", $ret);
 
-        if ((isset($paramsMessage['sender']) && $paramsMessage['sender'] == 0) || (isset($paramsMessage['user_id_raw']) && $paramsMessage['user_id_raw'] == 0)) {
-            $ret = preg_replace('/\[html\](.*?)\[\/html\]/ms','',$ret);
+        if ((isset($paramsMessage['sender']) && $paramsMessage['sender'] == 0) || (isset($paramsMessage['user_id_raw']) && $paramsMessage['user_id_raw'] == 0) || (isset($paramsMessage['html_as_text']) && $paramsMessage['html_as_text'] == true)) {
+            $ret = erLhcoreClassChatValidator::stripHtmlBBCode($ret);
+        } else {
+            $ret = preg_replace_callback('/\[html\](.*?)\[\/html\]/ms', function ($matches) {
+                $html = htmlspecialchars_decode($matches[1]);
+
+                $html = preg_replace_callback('/"window\.parent\.(.*)"/ms',function ($matches){
+                    return "'lhinst.executeRemoteCommands([\"lhc_eval:" . $matches[1] . "\"])'";
+                },$html);
+
+                return $html;
+
+            }, $ret);
         }
-
-        $ret = preg_replace_callback('/\[html\](.*?)\[\/html\]/ms', function ($matches) {
-            $html = htmlspecialchars_decode($matches[1]);
-
-            $html = preg_replace_callback('/"window\.parent\.(.*)"/ms',function ($matches){
-                return "'lhinst.executeRemoteCommands([\"lhc_eval:" . $matches[1] . "\"])'";
-            },$html);
-
-            return $html;
-
-        }, $ret);
 
         if ($makeLinksClickable) {
             $ret = self::make_clickable_text($ret);

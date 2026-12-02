@@ -702,9 +702,12 @@ class erLhcoreClassBBCode
 
         $prepend = '';
         $append = '';
-        if (isset($matches[1]) && $matches[1] != '' && !empty(self::esc_url($matches[1]))) {
-            $prepend = '<a class="link" rel="noreferrer" target="_blank" href="' . $matches[1] . '">';
-            $append = '</a>';
+        if (isset($matches[1]) && $matches[1] != '') {
+            $href = self::esc_url(htmlspecialchars_decode(trim($matches[1]), ENT_QUOTES));
+            if (!empty($href)) {
+                $prepend = '<a class="link" rel="noreferrer" target="_blank" href="' . $href . '">';
+                $append = '</a>';
+            }
         }
 
         $hash = md5(trim($matches[2] . (isset($matches[1]) ? $matches[1] : '')));
@@ -834,7 +837,9 @@ class erLhcoreClassBBCode
    }
 
    public static function _make_button_action($matches) {
-        return "<button type=\"button\" class=\"btn btn-xs text-white fs13 btn-secondary\" onclick=\"lhinst.buttonAction($(this),'" . htmlspecialchars(strip_tags($matches[1])) . "')\">" . htmlspecialchars($matches[2]) . "</button>";
+        $actionRaw = strip_tags(htmlspecialchars_decode($matches[1], ENT_QUOTES));
+        $actionJsSafe = strtr($actionRaw, array('\\' => '\\\\', '\'' => '\\\'', "\r" => '', "\n" => ''));
+        return "<button type=\"button\" class=\"btn btn-xs text-white fs13 btn-secondary\" onclick=\"lhinst.buttonAction($(this),'" . htmlspecialchars($actionJsSafe, ENT_QUOTES, 'UTF-8') . "')\">" . htmlspecialchars($matches[2], ENT_QUOTES, 'UTF-8', false) . "</button>";
    }
 
    public static function _make_link_trigger($matches) {
@@ -1386,29 +1391,29 @@ class erLhcoreClassBBCode
         }
 
         if ((isset($paramsMessage['sender']) && $paramsMessage['sender'] == 0) || (isset($paramsMessage['user_id_raw']) && $paramsMessage['user_id_raw'] == 0)) {
-            $ret = preg_replace('/\[html\](.*?)\[\/html\]/ms','',$ret);
+            $ret = erLhcoreClassChatValidator::stripHtmlBBCode($ret);
         } else if (isset($paramsMessage['html_as_text']) && $paramsMessage['html_as_text'] == true) {
-            $ret = preg_replace_callback('/\[html\](.*?)\[\/html\]/ms', function ($matches) {
+            $ret = preg_replace_callback('/\[html\](.*?)\[\/html\]/ims', function ($matches) {
                 $messageId = erLhcoreClassChat::generateHash(10);
                 return '<button class="btn btn-xs btn-secondary fs13 btn-sm p-1 mb-1" onclick="$(\'#message-more-'. $messageId.'\').toggleClass(\'hide\')" >'.erTranslationClassLhTranslation::getInstance()->getTranslation('chat/syncuser', 'Hide/Show HTML Code').'</button><span id="message-more-'. $messageId.'" class="hide"><br/><code class="rounded mx170 text-dark">'.trim($matches[1]).'</code></span>';
             }, $ret);
+        } else {
+            $ret = preg_replace_callback('/\[html\](.*?)\[\/html\]/ms', function ($matches) use ($paramsMessage) {
+                $html = htmlspecialchars_decode($matches[1]);
+
+                $html = preg_replace_callback('/"window\.parent\.(.*)"/ms',function ($matches){
+                    return "'lhinst.executeRemoteCommands([\"lhc_eval:" . $matches[1] . "\"])'";
+                },$html);
+
+                // Remove JS if it's not the first run
+                if (!isset($paramsMessage['render_js']) || $paramsMessage['render_js'] == false) {
+                    $html = preg_replace("/<script\b[^>]*>.*?<\/script>/is", "", $html);
+                }
+
+                return $html;
+
+            }, $ret);
         }
-
-        $ret = preg_replace_callback('/\[html\](.*?)\[\/html\]/ms', function ($matches) use ($paramsMessage) {
-            $html = htmlspecialchars_decode($matches[1]);
-
-            $html = preg_replace_callback('/"window\.parent\.(.*)"/ms',function ($matches){
-                return "'lhinst.executeRemoteCommands([\"lhc_eval:" . $matches[1] . "\"])'";
-            },$html);
-
-            // Remove JS if it's not the first run
-            if (!isset($paramsMessage['render_js']) || $paramsMessage['render_js'] == false) {
-                $html = preg_replace("/<script.*?\/script>/s", "", $html);
-            }
-
-            return $html;
-
-        }, $ret);
 
         if ($makeLinksClickable == true) {
             $ret = self::make_clickable_text($ret);
