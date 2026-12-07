@@ -1,5 +1,12 @@
 <?php
 
+$csrfToken = $_SERVER['HTTP_X_CSRFTOKEN'] ?? ($_POST['csfr_token'] ?? '');
+if ($csrfToken === '' || !$currentUser->validateCSFRToken($csrfToken)) {
+    http_response_code(403);
+    echo json_encode(array('error' => 'true', 'result' => 'Invalid CSRF token!'));
+    exit;
+}
+
 $onlineUser = erLhcoreClassModelChatOnlineUser::fetch($Params['user_parameters']['online_user_id']);
 
 if (!($onlineUser instanceof erLhcoreClassModelChatOnlineUser)) {
@@ -7,8 +14,7 @@ if (!($onlineUser instanceof erLhcoreClassModelChatOnlineUser)) {
     exit;
 }
 
-$userDepartments = erLhcoreClassUserDep::parseUserDepartmetnsForFilter($currentUser->getUserID(), $currentUser->cache_version);
-if ($userDepartments !== true && !$currentUser->hasAccessTo('lhchat','sees_all_online_visitors') && !in_array($onlineUser->dep_id, $userDepartments)) {
+if (!\LiveHelperChat\Helpers\Chat\OnlineUser::hasAccessToOnlineVisitor($onlineUser, array('current_user' => $currentUser, 'write' => true))) {
     echo json_encode(array('error' => 'true', 'result' => 'No permission to access this visitor'));
     exit;
 }
