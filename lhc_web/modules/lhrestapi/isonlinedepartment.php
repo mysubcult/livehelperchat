@@ -1,19 +1,24 @@
 <?php
-
-erLhcoreClassRestAPIHandler::setHeaders();
-
-erLhcoreClassRestAPIHandler::outputResponse(array(
-    'isonline' => erLhcoreClassChat::isOnline(
-        (int)$Params['user_parameters']['department_id'],
-        true,
-        array (
-            'online_timeout' => (int)erLhcoreClassModelChatConfig::fetch('sync_sound_settings')->data['online_timeout'],
-            'exclude_bot' => (isset($_GET['exclude_bot']) && $_GET['exclude_bot'] == 'true'),
-            'ignore_user_status' => (isset($_GET['ignore_user_status']) && $_GET['ignore_user_status'] == 'true'),
-            'include_users' => (isset($_GET['include_users']) && $_GET['include_users'] == 'true'),
-            'exclude_online_hours' => (isset($_GET['exclude_online_hours']) && $_GET['exclude_online_hours'] == 'true')
-        )
+erLhcoreClassLog::write(
+    json_encode(array(
+        'ip' => erLhcoreClassIPDetect::getIP(),
+        'user_agent' => isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '',
+        'referer' => isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : '',
+        'request_uri' => isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '',
+        'method' => isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '',
+        'endpoint' => 'restapi/isonlinedepartment',
+        'replacement' => 'restapipublic/isonlinedepartment',
+    ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+    ezcLog::SUCCESS_AUDIT,
+    array(
+        'source' => 'lhc',
+        'category' => 'depreciations',
+        'line' => __LINE__,
+        'file' => 'modules/lhrestapi/isonlinedepartment.php',
+        'object_id' => 0,
+        'user_id' => 0
     )
-));
+);
 
-exit();
+include 'modules/lhrestapipublic/isonlinedepartment.php';
+?>
