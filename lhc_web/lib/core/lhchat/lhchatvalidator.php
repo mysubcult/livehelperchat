@@ -866,7 +866,7 @@ class erLhcoreClassChatValidator {
         		$secure = false;
         		if (isset($inputForm->encattr[$key]) && $inputForm->encattr[$key] == 't' && $valueStore != '') {
         		    try {
-        		        $valueStore = self::decryptAdditionalField($valueStore, $chat);
+        		        $valueStore = self::decryptAdditionalField($valueStore, $chat, is_string($name_item) ? $name_item : '');
                         $secure = true;
         		    } catch (Exception $e) {
         		        $Errors[] = $e->getMessage();
@@ -937,9 +937,9 @@ class erLhcoreClassChatValidator {
 
                 $secure = false;
 
-                if ($jsVar->try_decrypt == 1 && isset($additionalParams['payload_data']['jsvar'][$jsVar->id]) && strlen($additionalParams['payload_data']['jsvar'][$jsVar->id]) > 40) { // Encrypted var is min 40 characters length
+                if ($jsVar->try_decrypt == 1 && isset($additionalParams['payload_data']['jsvar'][$jsVar->id]) && is_string($additionalParams['payload_data']['jsvar'][$jsVar->id]) && strlen($additionalParams['payload_data']['jsvar'][$jsVar->id]) > 40) { // Encrypted var is min 40 characters length
                     try {
-                        $additionalParams['payload_data']['jsvar'][$jsVar->id] = self::decryptAdditionalField($additionalParams['payload_data']['jsvar'][$jsVar->id], $chat);
+                        $additionalParams['payload_data']['jsvar'][$jsVar->id] = self::decryptAdditionalField($additionalParams['payload_data']['jsvar'][$jsVar->id], $chat, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
                         $secure = true;
                     } catch (Exception $e) {
                         // Do nothing and ignore just
@@ -958,7 +958,7 @@ class erLhcoreClassChatValidator {
                     if ($jsVar->type == 3) {
                         try {
                             if ($secure === false) {
-                                $val = self::decryptAdditionalField($val, $chat);
+                                $val = self::decryptAdditionalField($val, $chat, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
                             }
                             $secure = true;
                         } catch (Exception $e) {
@@ -982,7 +982,7 @@ class erLhcoreClassChatValidator {
 
                     $chatVariables = $chat->chat_variables_array;
 
-                    if ($secure === true) {
+                    if ($secure === true && $encryptFailed === false && $val !== '' && $val !== null) {
                         $chatVariables[$lhcVar . '_secure'] = true;
                         $chat->chat_variables_array = $chatVariables;
                         $chat->chat_variables = json_encode($chatVariables);
@@ -992,7 +992,7 @@ class erLhcoreClassChatValidator {
                         $chat->chat_variables = json_encode($chatVariables);
                     }
 
-                    if (isset($Errors['email']) && $lhcVar == 'email') {
+                    if (isset($Errors['email']) && $lhcVar == 'email' && $encryptFailed === false && $val != '') {
                         unset($Errors['email']);
                     }
 
@@ -1024,6 +1024,8 @@ class erLhcoreClassChatValidator {
                         }
                     }
 
+                    $decryptFailed = false;
+
                     if (is_bool($val)) {
                         // Do nothing
                     } elseif ($jsVar->type == 0 || $jsVar->type == 5 || $jsVar->type == 6) {
@@ -1035,32 +1037,35 @@ class erLhcoreClassChatValidator {
                     } elseif ($jsVar->type == 3) {
                         try {
                             if ($secure === false) {
-                                $val = self::decryptAdditionalField($val, $chat);
+                                $val = self::decryptAdditionalField($val, $chat, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
                             }
                             $secure = true;
                         } catch (Exception $e) {
-                            $val = $e->getMessage();
+                            $decryptFailed = true;
+                            $secure = false;
                         }
                     }
 
-                    if ($jsVar->inv == 1) {
-                        $chatVariables = $chat->chat_variables_array;
-                        $chatVariables[$jsVar->var_identifier] = $val;
-                        if ($secure === true) {
-                            $chatVariables[$jsVar->var_identifier . '_secure'] = true;
-                        } elseif (isset($chatVariables[$jsVar->var_identifier . '_secure'])) {
-                            unset($chatVariables[$jsVar->var_identifier . '_secure']);
-                        }
-                        $chat->chat_variables_array = $chatVariables;
-                        $chat->chat_variables = json_encode($chatVariables);
-                    } else {
+                    if ($decryptFailed === false) {
+                        if ($jsVar->inv == 1) {
+                            $chatVariables = $chat->chat_variables_array;
+                            $chatVariables[$jsVar->var_identifier] = $val;
+                            if ($secure === true) {
+                                $chatVariables[$jsVar->var_identifier . '_secure'] = true;
+                            } elseif (isset($chatVariables[$jsVar->var_identifier . '_secure'])) {
+                                unset($chatVariables[$jsVar->var_identifier . '_secure']);
+                            }
+                            $chat->chat_variables_array = $chatVariables;
+                            $chat->chat_variables = json_encode($chatVariables);
+                        } else {
 
-                        // Remove any existing elements with the same identifier
-                        $stringParts = array_filter($stringParts, function($item) use ($jsVar) {
-                            return !isset($item['identifier']) || $item['identifier'] !== $jsVar->var_identifier;
-                        });
-                        $identifiers[] = $jsVar->var_identifier;
-                        $stringParts[] = array('secure' => $secure, 'h' => false, 'identifier' => $jsVar->var_identifier, 'key' => $jsVar->var_name, 'value' => $val);
+                            // Remove any existing elements with the same identifier
+                            $stringParts = array_filter($stringParts, function($item) use ($jsVar) {
+                                return !isset($item['identifier']) || $item['identifier'] !== $jsVar->var_identifier;
+                            });
+                            $identifiers[] = $jsVar->var_identifier;
+                            $stringParts[] = array('secure' => $secure, 'h' => false, 'identifier' => $jsVar->var_identifier, 'key' => $jsVar->var_name, 'value' => $val);
+                        }
                     }
                 }
 
@@ -1124,7 +1129,7 @@ class erLhcoreClassChatValidator {
                         $secure = false;
             		    if (isset($inputForm->via_encrypted[$key]) && $inputForm->via_encrypted[$key] == 't' && $valueStore != '') {
             		        try {
-            		            $valueStore = self::decryptAdditionalField($valueStore, $chat);
+            		            $valueStore = self::decryptAdditionalField($valueStore, $chat, isset($adminField['fieldidentifier']) ? (string)$adminField['fieldidentifier'] : '');
                                 $secure = true;
             		        } catch (Exception $e) {
             		            $valueStore = $e->getMessage();
@@ -1237,15 +1242,24 @@ class erLhcoreClassChatValidator {
         foreach (erLhAbstractModelChatVariable::getList(array('customfilter' => array('dep_id = 0 OR dep_id = ' . (int)$visitor->dep_id))) as $jsVar) {
 
             $secure = false;
-            if ($jsVar->try_decrypt == 1 &&
-                ((isset($data[$jsVar->id]) && strlen($data[$jsVar->id]) > 40 && $directVar = true) ||
-                (isset($data[str_replace('lhc_var.','',$jsVar->js_variable)]) && $directVar = false && strlen($data[str_replace('lhc_var.','',$jsVar->js_variable)]) > 40 ))
-            ) { // Encrypted var is min 40 characters length
-                try {
-                    $data[$directVar === true ? $jsVar->id : str_replace('lhc_var.','',$jsVar->js_variable)] = self::decryptAdditionalField($directVar === true ? $data[$jsVar->id] : $data[str_replace('lhc_var.','',$jsVar->js_variable)]);
-                    $secure = true;
-                } catch (Exception $e) {
-                    // Do nothing and ignore just
+            $jsVarKey = str_replace('lhc_var.','',$jsVar->js_variable);
+            if ($jsVar->try_decrypt == 1) {
+                $tryDecryptKey = null;
+                if (isset($data[$jsVar->id]) && is_string($data[$jsVar->id]) && strlen($data[$jsVar->id]) > 40) {
+                    $tryDecryptKey = $jsVar->id;
+                } elseif (isset($data[$jsVarKey]) && is_string($data[$jsVarKey]) && strlen($data[$jsVarKey]) > 40) {
+                    $tryDecryptKey = $jsVarKey;
+                }
+
+                if ($tryDecryptKey !== null) { // Encrypted var is min 40 characters length
+                    try {
+                        $data[$tryDecryptKey] = self::decryptAdditionalField($data[$tryDecryptKey], $visitor, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
+                        $secure = true;
+                    } catch (Exception $e) {
+                        // Do nothing and ignore just
+                    }
+                } elseif ($encrypted === true) {
+                    $jsVar->type = 3;
                 }
             } elseif ($encrypted === true) {
                 $jsVar->type = 3;
@@ -1312,7 +1326,7 @@ class erLhcoreClassChatValidator {
                 } elseif ($jsVar->type == 3) {
                     try {
                         if ($secure === false) {
-                            $val = self::decryptAdditionalField($val);
+                            $val = self::decryptAdditionalField($val, $visitor, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
                         }
                         $secure = true;
                     } catch (Exception $e) {
@@ -1382,12 +1396,50 @@ class erLhcoreClassChatValidator {
         return in_array($tzid,DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC));
     }
 
-    public static function validateJSVarsChat($chat, $data, $encrypted = false, $dispatchEvent = true) {
+    public static function copyVisitorJSVarsToChat($visitor, $chat)
+    {
+        $onlineAttrSystem = is_array($visitor->online_attr_system_array) ? $visitor->online_attr_system_array : array();
+        $attributesSystem = $onlineAttrSystem;
+        $prevalidatedSecure = array();
+
+        if (isset($onlineAttrSystem['username']) && !isset($attributesSystem['lhc.nick'])) {
+            $attributesSystem['lhc.nick'] = $onlineAttrSystem['username'];
+        }
+        if (!empty($onlineAttrSystem['username_secure'])) {
+            $prevalidatedSecure['lhc.nick'] = true;
+        }
+
+        foreach ($onlineAttrSystem as $attrKey => $attrVal) {
+            if (is_string($attrKey) && substr($attrKey, -7) === '_secure' && !empty($attrVal)) {
+                $prevalidatedSecure[substr($attrKey, 0, -7)] = true;
+            }
+        }
+
+        if (is_array($visitor->additional_data_array)) {
+            foreach ($visitor->additional_data_array as $additionalItem) {
+                if (is_array($additionalItem) && isset($additionalItem['identifier']) && isset($additionalItem['value'])) {
+                    $attributesSystem[$additionalItem['identifier']] = $additionalItem['value'];
+                    if (!empty($additionalItem['secure'])) {
+                        $prevalidatedSecure[$additionalItem['identifier']] = true;
+                    }
+                }
+            }
+        }
+
+        return self::validateJSVarsChat($chat, $attributesSystem, false, true, array(
+            'already_decrypted' => true,
+            'prevalidated_secure' => $prevalidatedSecure
+        ));
+    }
+
+    public static function validateJSVarsChat($chat, $data, $encrypted = false, $dispatchEvent = true, $params = array()) {
 
         $additionalDataArray = $chat->additional_data_array;
         $chatVariablesDataArray = $chat->chat_variables_array;
         $needUpdate = false;
         $varsValuesChanged = [];
+        $alreadyDecrypted = isset($params['already_decrypted']) && $params['already_decrypted'] === true;
+        $prevalidatedSecure = isset($params['prevalidated_secure']) && is_array($params['prevalidated_secure']) ? $params['prevalidated_secure'] : array();
 
         if ( !empty($data))
         {
@@ -1405,18 +1457,26 @@ class erLhcoreClassChatValidator {
 
             foreach (erLhAbstractModelChatVariable::getList(array('customfilter' => array('dep_id = 0 OR dep_id = ' . (int)$chat->dep_id))) as $jsVar) {
                 $secure = false;
+                $jsVarKey = str_replace('lhc_var.','',$jsVar->js_variable);
+                if ($alreadyDecrypted === true) {
+                    $secure = !empty($prevalidatedSecure[$jsVar->var_identifier]);
+                } elseif ($jsVar->try_decrypt == 1) {
+                    $tryDecryptKey = null;
+                    if (isset($data[$jsVar->id]) && is_string($data[$jsVar->id]) && strlen($data[$jsVar->id]) > 40) {
+                        $tryDecryptKey = $jsVar->id;
+                    } elseif (isset($data[$jsVarKey]) && is_string($data[$jsVarKey]) && strlen($data[$jsVarKey]) > 40) {
+                        $tryDecryptKey = $jsVarKey;
+                    }
 
-                if ($jsVar->try_decrypt == 1 &&
-                    (
-                        (isset($data[$jsVar->id]) && strlen($data[$jsVar->id]) > 40 && $directVar = true) ||
-                        (isset($data[str_replace('lhc_var.','',$jsVar->js_variable)]) &&  $directVar = false && strlen($data[str_replace('lhc_var.','',$jsVar->js_variable)]) > 40)
-                    )
-                ) { // Encrypted var is min 40 characters length
-                    try {
-                        $data[$directVar === true ? $jsVar->id : str_replace('lhc_var.','',$jsVar->js_variable)] = self::decryptAdditionalField(($directVar === true ? $data[$jsVar->id] : $data[str_replace('lhc_var.','',$jsVar->js_variable)]), $chat);
-                        $secure = true;
-                    } catch (Exception $e) {
-                        // Do nothing and ignore just
+                    if ($tryDecryptKey !== null) { // Encrypted var is min 40 characters length
+                        try {
+                            $data[$tryDecryptKey] = self::decryptAdditionalField($data[$tryDecryptKey], $chat, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
+                            $secure = true;
+                        } catch (Exception $e) {
+                            // Do nothing and ignore just
+                        }
+                    } else if ($encrypted === true) {
+                        $jsVar->type = 3;
                     }
                 } else if ($encrypted === true) {
                     $jsVar->type = 3;
@@ -1458,12 +1518,21 @@ class erLhcoreClassChatValidator {
                         $encryptFailed = false;
 
                         if ($val != '' && $jsVar->type == 3) {
-                            try {
-                                $val = self::decryptAdditionalField($val, $chat);
-                                $secure = true;
-                            } catch (Exception $e) {
-                                $val = $e->getMessage();
-                                $encryptFailed = true;
+                            if ($alreadyDecrypted === true) {
+                                if ($secure !== true) {
+                                    $encryptFailed = true;
+                                }
+                            } else {
+                                try {
+                                    if ($secure === false) {
+                                        $val = self::decryptAdditionalField($val, $chat, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
+                                    }
+                                    $secure = true;
+                                } catch (Exception $e) {
+                                    $val = $e->getMessage();
+                                    $encryptFailed = true;
+                                    $secure = false;
+                                }
                             }
                         }
 
@@ -1471,12 +1540,15 @@ class erLhcoreClassChatValidator {
                             $val = self::stripHtmlBBCode($val);
                         }
 
-                        if (
-                            ($jsVar->case_insensitive == 0 && trim($chat->{$lhcVar}) != trim($val) && $val != '') ||
-                            ($jsVar->case_insensitive == 1 && trim(mb_strtolower($chat->{$lhcVar})) != trim(mb_strtolower($val)) && $val != '')
-                        ) {
+                        if ($encryptFailed === false && $val != '') {
+                            $valueChanged = (
+                                ($jsVar->case_insensitive == 0 && trim((string)$chat->{$lhcVar}) != trim((string)$val)) ||
+                                ($jsVar->case_insensitive == 1 && trim(mb_strtolower((string)$chat->{$lhcVar})) != trim(mb_strtolower((string)$val)))
+                            );
+                            $currentSecure = isset($chatVariablesDataArray[$lhcVar . '_secure']) && $chatVariablesDataArray[$lhcVar . '_secure'] == true;
+                            $secureChanged = ($currentSecure !== ($secure === true));
 
-                            if ($encryptFailed === false) {
+                            if ($valueChanged) {
                                 if ($jsVar->change_message != '') {
                                     $messagesSave[] = str_replace(['{old_val}','{new_val}'],[$chat->{$lhcVar},$val],$jsVar->change_message);
                                 }
@@ -1484,20 +1556,25 @@ class erLhcoreClassChatValidator {
                                 $varsValuesChanged[str_replace('.','_',$jsVar->var_identifier)] = ['old' => $chat->{$lhcVar}, 'new' => $val];
 
                                 $chat->{$lhcVar} = $val;
+                                $updateColumns[] = $lhcVar;
+                                $needUpdate = true;
                             }
 
-                            if ($secure === true) {
-                                $chatVariablesDataArray[$lhcVar . '_secure'] = true;
-                                $variablesUpdates = true;
-                            } elseif (isset($chatVariablesDataArray[$lhcVar . '_secure'])) {
-                                unset($chatVariablesDataArray[$lhcVar . '_secure']);
-                                $variablesUpdates = true;
+                            if ($valueChanged || $secureChanged) {
+                                if ($secure === true) {
+                                    $chatVariablesDataArray[$lhcVar . '_secure'] = true;
+                                    $variablesUpdates = true;
+                                    $needUpdate = true;
+                                } elseif (isset($chatVariablesDataArray[$lhcVar . '_secure'])) {
+                                    unset($chatVariablesDataArray[$lhcVar . '_secure']);
+                                    $variablesUpdates = true;
+                                    $needUpdate = true;
+                                }
                             }
-
-                            $updateColumns[] = $lhcVar;
-                            $needUpdate = true;
                         }
                     } else {
+                        $decryptFailed = false;
+
                         if (is_bool($val)) {
                             // Do nothing
                         } elseif ($jsVar->type == 0 || $jsVar->type == 5 || $jsVar->type == 6) {
@@ -1507,47 +1584,65 @@ class erLhcoreClassChatValidator {
                         } elseif ($jsVar->type == 2) {
                             $val = (float)$val;
                         } elseif ($jsVar->type == 3) {
-                            try {
-                                $val = self::decryptAdditionalField($val, $chat);
-                                $secure = true;
-                            } catch (Exception $e) {
-                                $val = $e->getMessage();
+                            if ($alreadyDecrypted === true) {
+                                if ($secure !== true) {
+                                    $decryptFailed = true;
+                                }
+                            } else {
+                                try {
+                                    if ($secure === false) {
+                                        $val = self::decryptAdditionalField($val, $chat, $jsVar->var_identifier, self::getChatVariableDecryptOptions($jsVar));
+                                    }
+                                    $secure = true;
+                                } catch (Exception $e) {
+                                    $decryptFailed = true;
+                                    $secure = false;
+                                }
                             }
                         }
 
-                        if (is_string($val)) {
-                            $val = self::stripHtmlBBCode($val);
-                        }
+                        if ($decryptFailed === false) {
+                            if (is_string($val)) {
+                                $val = self::stripHtmlBBCode($val);
+                            }
 
-                        if ($jsVar->inv == 1) {
-                            if (
-                                !isset($chatVariablesDataArray[$jsVar->var_identifier]) ||
-                                ($jsVar->case_insensitive == 0 && trim($chatVariablesDataArray[$jsVar->var_identifier]) != trim($val)) ||
-                                ($jsVar->case_insensitive == 1 && trim(mb_strtolower($chatVariablesDataArray[$jsVar->var_identifier])) != trim(mb_strtolower($val)))) {
+                            if ($jsVar->inv == 1) {
+                                $valueChanged = (
+                                    !isset($chatVariablesDataArray[$jsVar->var_identifier]) ||
+                                    ($jsVar->case_insensitive == 0 && trim((string)$chatVariablesDataArray[$jsVar->var_identifier]) != trim((string)$val)) ||
+                                    ($jsVar->case_insensitive == 1 && trim(mb_strtolower((string)$chatVariablesDataArray[$jsVar->var_identifier])) != trim(mb_strtolower((string)$val)))
+                                );
+                                $currentSecure = isset($chatVariablesDataArray[$jsVar->var_identifier . '_secure']) && $chatVariablesDataArray[$jsVar->var_identifier . '_secure'] == true;
+                                $secureChanged = ($currentSecure !== ($secure === true));
+
+                                if ($valueChanged || $secureChanged) {
+                                    if ($valueChanged) {
+                                        if ($jsVar->change_message != '') {
+                                            $messagesSave[] = str_replace(['{old_val}','{new_val}'],[(isset($chatVariablesDataArray[$jsVar->var_identifier]) ? $chatVariablesDataArray[$jsVar->var_identifier] : '...'), $val],$jsVar->change_message);
+                                        }
+
+                                        $varsValuesChanged[str_replace('.','_',$jsVar->var_identifier)] = [ 'old' => (isset($chatVariablesDataArray[$jsVar->var_identifier]) ? $chatVariablesDataArray[$jsVar->var_identifier] : ''), 'new' => $val];
+
+                                        $chatVariablesDataArray[$jsVar->var_identifier] = $val;
+                                    }
+
+                                    if ($secure === true) {
+                                        $chatVariablesDataArray[$jsVar->var_identifier . '_secure'] = true;
+                                    } elseif (isset($chatVariablesDataArray[$jsVar->var_identifier . '_secure'])){
+                                        unset($chatVariablesDataArray[$jsVar->var_identifier . '_secure']);
+                                    }
+                                    $variablesUpdates = true;
+                                    $needUpdate = true;
+                                }
+
+                            } else {
 
                                 if ($jsVar->change_message != '') {
-                                    $messagesSave[] = str_replace(['{old_val}','{new_val}'],[(isset($chatVariablesDataArray[$jsVar->var_identifier]) ? $chatVariablesDataArray[$jsVar->var_identifier] : '...'), $val],$jsVar->change_message);
+                                    $logMessage[$jsVar->var_identifier] = $jsVar->change_message;
                                 }
 
-                                $varsValuesChanged[str_replace('.','_',$jsVar->var_identifier)] = [ 'old' => (isset($chatVariablesDataArray[$jsVar->var_identifier]) ? $chatVariablesDataArray[$jsVar->var_identifier] : ''), 'new' => $val];
-
-                                $chatVariablesDataArray[$jsVar->var_identifier] = $val;
-                                if ($secure === true) {
-                                    $chatVariablesDataArray[$jsVar->var_identifier . '_secure'] = true;
-                                } elseif (isset($chatVariablesDataArray[$jsVar->var_identifier . '_secure'])){
-                                    unset($chatVariablesDataArray[$jsVar->var_identifier . '_secure']);
-                                }
-                                $variablesUpdates = true;
-                                $needUpdate = true;
+                                $stringParts[] = array('secure' => $secure, 'ci' => $jsVar->case_insensitive, 'h' => false, 'identifier' => $jsVar->var_identifier, 'key' => $jsVar->var_name, 'value' => $val);
                             }
-
-                        } else {
-
-                            if ($jsVar->change_message != '') {
-                                $logMessage[$jsVar->var_identifier] = $jsVar->change_message;
-                            }
-
-                            $stringParts[] = array('secure' => $secure, 'ci' => $jsVar->case_insensitive, 'h' => false, 'identifier' => $jsVar->var_identifier, 'key' => $jsVar->var_name, 'value' => $val);
                         }
                     }
                 }
@@ -1556,6 +1651,11 @@ class erLhcoreClassChatValidator {
             foreach ($removeVars as $varToRemove) {
                 if (isset($chatVariablesDataArray[$varToRemove])) {
                     unset($chatVariablesDataArray[$varToRemove]);
+                    $variablesUpdates = true;
+                    $needUpdate = true;
+                }
+                if (isset($chatVariablesDataArray[$varToRemove . '_secure'])) {
+                    unset($chatVariablesDataArray[$varToRemove . '_secure']);
                     $variablesUpdates = true;
                     $needUpdate = true;
                 }
@@ -1570,12 +1670,15 @@ class erLhcoreClassChatValidator {
             $identifiersUpdated = array();
             foreach ($additionalDataArray as  & $item) {
                 foreach ($stringParts as $newItem) {
-                    if ($item['identifier'] == $newItem['identifier']) {
-                        if (
+                    if (isset($item['identifier']) && $item['identifier'] == $newItem['identifier']) {
+                        $valueChanged = (
                             ($newItem['value'] != $item['value'] && (!isset($newItem['ci']) || $newItem['ci'] != 1)) ||
-                            (isset($newItem['ci']) && $newItem['ci'] == 1 && mb_strtolower($newItem['value']) != mb_strtolower($item['value']))
-                        ) {
+                            (isset($newItem['ci']) && $newItem['ci'] == 1 && mb_strtolower((string)$newItem['value']) != mb_strtolower((string)$item['value']))
+                        );
+                        $currentSecure = isset($item['secure']) && $item['secure'] == true;
+                        $secureChanged = ($currentSecure !== ($newItem['secure'] == true));
 
+                        if ($valueChanged) {
                             if (isset($logMessage[$newItem['identifier']])) {
                                 $messagesSave[] = str_replace(['{old_val}','{new_val}'] ,[$item['value'], $newItem['value']], $logMessage[$newItem['identifier']]);
                             }
@@ -1583,6 +1686,9 @@ class erLhcoreClassChatValidator {
                             $item['value'] = $newItem['value'];
                             $item['secure'] = $newItem['secure'];
 
+                            $needUpdate = true;
+                        } elseif ($secureChanged) {
+                            $item['secure'] = $newItem['secure'];
                             $needUpdate = true;
                         }
                         $identifiersUpdated[] = $newItem['identifier'];
@@ -1834,42 +1940,111 @@ class erLhcoreClassChatValidator {
         }
     }
 
-    public static function decryptAdditionalField($valueStore, $chat = null)
+    public static function getChatVariableDecryptOptions($jsVar) : array
     {
-        if ($valueStore != '') {
+        return array(
+            'require_authenticated_encryption' => isset($jsVar->require_auth_enc) && $jsVar->require_auth_enc == 1,
+            'require_varexp' => isset($jsVar->require_varexp) && $jsVar->require_varexp == 1,
+            'require_key_binding' => isset($jsVar->require_key_binding) && $jsVar->require_key_binding == 1,
+        );
+    }
 
-            if ($chat !== null) {
-                $startDataDepartment = erLhcoreClassModelChatStartSettings::findOne(array('customfilter' => array("(JSON_CONTAINS(`dep_ids`,'" . (int)$chat->dep_id . "','$') OR department_id = " . (int)$chat->dep_id . ")" )));
+    public static function decryptAdditionalField($valueStore, $chat = null, $fieldIdentifier = '', array $options = array())
+    {
+        $defaultStartData = (array)erLhcoreClassModelChatConfig::fetch('start_chat_data')->data;
+        $startData = $defaultStartData;
 
-                if ($startDataDepartment instanceof erLhcoreClassModelChatStartSettings) {
-                    $startData = $startDataDepartment->data_array;
-                } else {
-                    $startData = (array)erLhcoreClassModelChatConfig::fetch('start_chat_data')->data;
+        if ($chat !== null && isset($chat->dep_id) && (int)$chat->dep_id > 0) {
+            $startDataDepartment = erLhcoreClassModelChatStartSettings::findOne(array('customfilter' => array("((`dep_ids` != '' AND JSON_CONTAINS(`dep_ids`,'" . (int)$chat->dep_id . "','$')) OR department_id = " . (int)$chat->dep_id . ")")));
+
+            if ($startDataDepartment instanceof erLhcoreClassModelChatStartSettings) {
+                $departmentStartData = $startDataDepartment->data_array;
+                if (isset($departmentStartData['custom_fields_encryption']) && !empty($departmentStartData['custom_fields_encryption'])) {
+                    $startData = $departmentStartData;
                 }
-
-            } else {
-                $startData = (array)erLhcoreClassModelChatConfig::fetch('start_chat_data')->data;
-            }
-
-            $keyDecrypt = (isset($startData['custom_fields_encryption']) && !empty($startData['custom_fields_encryption']) ? $startData['custom_fields_encryption'] : null);
-
-            if ($keyDecrypt !== null) {
-                $valueStore = lhSecurity::decrypt($valueStore,$keyDecrypt);
-
-                $partsVal = explode('__varex', $valueStore);
-
-                if (isset($partsVal[1]) && is_numeric($partsVal[1])) {
-                    if ((int)$partsVal[1] > time()) {
-                        $valueStore = $partsVal[0];
-                    } else {
-                        $valueStore = "";
-                    }
-                }
-
             }
         }
-        
+
+        return self::decryptAdditionalFieldWithConfig($valueStore, $startData, $fieldIdentifier, $options);
+    }
+
+    public static function decryptAdditionalFieldWithConfig($valueStore, array $startData, $fieldIdentifier = '', array $options = array())
+    {
+        if (!is_string($valueStore) || $valueStore === '') {
+            throw new Exception('Encrypted value is empty');
+        }
+
+        $keyDecrypt = (isset($startData['custom_fields_encryption']) && is_string($startData['custom_fields_encryption']) && $startData['custom_fields_encryption'] !== '' ? $startData['custom_fields_encryption'] : null);
+
+        if ($keyDecrypt === null) {
+            throw new Exception('Encryption key is not configured');
+        }
+
+        $requireAuthEnc = array_key_exists('require_authenticated_encryption', $options)
+            ? ($options['require_authenticated_encryption'] == true)
+            : (isset($startData['custom_fields_require_auth_enc']) && $startData['custom_fields_require_auth_enc'] == true);
+        $requireVarExp = isset($options['require_varexp']) && $options['require_varexp'] == true;
+        $requireKeyBinding = isset($options['require_key_binding']) && $options['require_key_binding'] == true;
+        $allowLegacy = !$requireAuthEnc && !$requireKeyBinding;
+        $aad = is_string($fieldIdentifier) ? $fieldIdentifier : '';
+
+        if (strpos($valueStore, lhSecurity::$v2Prefix) === 0) {
+            if ($requireKeyBinding === true) {
+                if ($aad === '') {
+                    throw new Exception('Variable identifier is required for key-value binding');
+                }
+                $valueStore = lhSecurity::decrypt($valueStore, $keyDecrypt, $aad, false);
+            } elseif ($aad !== '') {
+                try {
+                    $valueStore = lhSecurity::decrypt($valueStore, $keyDecrypt, $aad, false);
+                } catch (Exception $e) {
+                    // Allow v2 tokens encrypted without AAD when key-value binding is not enforced.
+                    // Tokens encrypted with a different variable's AAD still fail authentication here.
+                    $valueStore = lhSecurity::decrypt($valueStore, $keyDecrypt, '', false);
+                }
+            } else {
+                $valueStore = lhSecurity::decrypt($valueStore, $keyDecrypt, '', false);
+            }
+        } else {
+            if ($requireKeyBinding === true) {
+                throw new Exception('Key-value binding requires authenticated encryption (v2)');
+            }
+            $valueStore = lhSecurity::decrypt($valueStore, $keyDecrypt, '', $allowLegacy);
+        }
+
+        $partsVal = explode('__varex', $valueStore);
+
+        if (isset($partsVal[1]) && is_numeric($partsVal[1])) {
+            if ((int)$partsVal[1] > time()) {
+                $valueStore = $partsVal[0];
+            } else {
+                throw new Exception('Encrypted value has expired');
+            }
+        } elseif ($requireVarExp === true) {
+            throw new Exception('Encrypted value requires expiration timestamp');
+        }
+
         return $valueStore;
+    }
+
+    public static function sanitizeUntrustedOnlineAttr(array $onlineAttr, bool $allowNick = true) : array
+    {
+        if ($allowNick === false && isset($onlineAttr['username'])) {
+            unset($onlineAttr['username']);
+        }
+
+        foreach ($onlineAttr as $key => $value) {
+            if (is_string($key) && ($key === 'secure' || substr($key, -7) === '_secure')) {
+                unset($onlineAttr[$key]);
+                continue;
+            }
+
+            if (is_array($value)) {
+                $onlineAttr[$key] = self::sanitizeUntrustedOnlineAttr($value, true);
+            }
+        }
+
+        return $onlineAttr;
     }
 
     public static function validateUpdateAttribute($chat, $dataUpdate)
@@ -1905,7 +2080,7 @@ class erLhcoreClassChatValidator {
     			if (isset($attrValue['enc']) && $attrValue['enc'] == true) {
     				$hiddenField = true;
 	    			try {
-	                     $valueStore = self::decryptAdditionalField($valueStore, $chat);
+	                     $valueStore = self::decryptAdditionalField($valueStore, $chat, is_string($field) ? $field : '');
                          $secure = true;
 	                } catch (Exception $e) {
 	                     $valueStore = $e->getMessage();
