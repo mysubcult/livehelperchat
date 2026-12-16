@@ -846,6 +846,12 @@ class erLhcoreClassAdminChatValidatorHelper {
 	        'CustomFieldsRequireAuthEnc' => new ezcInputFormDefinitionElement(
 	            ezcInputFormDefinitionElement::OPTIONAL, 'boolean'
 	        ),
+	        'CustomAttrEnabled' => new ezcInputFormDefinitionElement(
+	            ezcInputFormDefinitionElement::OPTIONAL, 'boolean'
+	        ),
+	        'CustomAttrAllowed' => new ezcInputFormDefinitionElement(
+	            ezcInputFormDefinitionElement::OPTIONAL, 'unsafe_raw'
+	        ),
             'pre_conditions' => new ezcInputFormDefinitionElement(
 	            ezcInputFormDefinitionElement::OPTIONAL, 'unsafe_raw'
 	        ),
@@ -1128,6 +1134,19 @@ class erLhcoreClassAdminChatValidatorHelper {
 	        $data['custom_fields_require_auth_enc'] = true;
 	    } else {
 	        $data['custom_fields_require_auth_enc'] = false;
+	    }
+
+	    // Custom attributes passed from JS (LHCChatOptions.attr / name_items)
+	    if ( $form->hasValidData( 'CustomAttrEnabled' ) && $form->CustomAttrEnabled == true ) {
+	        $data['custom_attr_enabled'] = true;
+	    } else {
+	        $data['custom_attr_enabled'] = false;
+	    }
+
+	    if ( $form->hasValidData( 'CustomAttrAllowed' ) && trim($form->CustomAttrAllowed) != '' ) {
+	        $data['custom_attr_allowed'] = implode("\n", array_values(array_unique(array_filter(array_map('trim', preg_split('/[\r\n]+/', $form->CustomAttrAllowed)), 'strlen'))));
+	    } else {
+	        $data['custom_attr_allowed'] = '';
 	    }
 
 	    // Name offline
@@ -1623,9 +1642,16 @@ class erLhcoreClassAdminChatValidatorHelper {
 
         if ( $form->hasValidData( 'identifier' ))
         {
-            $webhook->identifier = $form->identifier;
+            $webhook->identifier = trim($form->identifier);
         } else {
             $webhook->identifier = '';
+        }
+
+        // Identifier is the only secret of incoming webhook, so it has to be long and URL safe
+        if (strlen($webhook->identifier) < 20 || !preg_match('/^[a-zA-Z0-9_\-]+$/', $webhook->identifier)) {
+            $Errors[] = erTranslationClassLhTranslation::getInstance()->getTranslation('chat/webhooks','Identifier has to be at least 20 characters long and contain only letters, numbers, dash or underscore. Use random value.');
+        } elseif (erLhcoreClassModelChatIncomingWebhook::getCount(array('filter' => array('identifier' => $webhook->identifier), 'filternot' => array('id' => (int)$webhook->id))) > 0) {
+            $Errors[] = erTranslationClassLhTranslation::getInstance()->getTranslation('chat/webhooks','Webhook with this identifier already exists.');
         }
 
         if ( $form->hasValidData( 'scope' ))

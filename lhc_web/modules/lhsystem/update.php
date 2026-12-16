@@ -3,7 +3,7 @@
 if ((string)$Params['user_parameters_unordered']['action'] == 'statusdb' || (string)$Params['user_parameters_unordered']['action'] == 'statusdbdoupdate') {
 
 	if (!isset($_SERVER['HTTP_X_CSRFTOKEN']) || !$currentUser->validateCSFRToken($_SERVER['HTTP_X_CSRFTOKEN'])) {
-		echo json_encode(array('error' => 'true', 'result' => 'Invalid CSRF Token' ));		
+		echo erLhcoreClassChat::safe_json_encode(array('error' => 'true', 'result' => 'Invalid CSRF Token' ));		
 		exit;
 	}
 
@@ -40,7 +40,7 @@ if ((string)$Params['user_parameters_unordered']['action'] == 'statusdb' || (str
 
 	$tpl->set('tables',$tables);
 	$tpl->set('scope',$Params['user_parameters_unordered']['scope']);
-	echo json_encode(array('result' => $tpl->fetch()));
+	echo erLhcoreClassChat::safe_json_encode(array('result' => $tpl->fetch()));
 	exit;
 }
 
@@ -138,7 +138,16 @@ foreach ($logFiles as $logFile) {
 
 $cspSettings = $configInstance->getSetting('site', 'csp', false);
 $cspEnabled = !is_array($cspSettings) || !isset($cspSettings['enabled']) || !empty($cspSettings['enabled']);
-$cspReportOnly = is_array($cspSettings) && !empty($cspSettings['report_only']);
+$cspReportOnly = is_array($cspSettings) && !empty($cspSettings['report_only']) && !is_array($cspSettings['report_only']);
+$cspReportOnlyDirectives = array();
+if (is_array($cspSettings) && isset($cspSettings['report_only']) && is_array($cspSettings['report_only'])) {
+    foreach ($cspSettings['report_only'] as $cspReportOnlyKey) {
+        $cspReportOnlyKey = str_replace('_', '-', strtolower(trim((string)$cspReportOnlyKey)));
+        if ($cspReportOnlyKey !== '') {
+            $cspReportOnlyDirectives[] = $cspReportOnlyKey;
+        }
+    }
+}
 $cspLogViolations = !is_array($cspSettings) || !isset($cspSettings['log_violations']) || !empty($cspSettings['log_violations']);
 
 $tpl->set('security_check', array(
@@ -156,10 +165,12 @@ $tpl->set('security_check', array(
     // Content Security Policy (CSP)
     'csp_enabled' => $cspEnabled,
     'csp_report_only' => $cspReportOnly,
+    'csp_report_only_directives' => $cspReportOnlyDirectives,
     'csp_log_violations' => $cspLogViolations,
     // Password policy and brute force protection
     'password_length' => (int)(isset($passwordData['length']) ? $passwordData['length'] : 0),
     'password_max_attempts' => (int)(isset($passwordData['max_attempts']) ? $passwordData['max_attempts'] : 0),
+    'login_ip_throttle' => (int)(isset($passwordData['ip_throttle_attempts']) ? $passwordData['ip_throttle_attempts'] : 0),
     'password_expires_in' => (int)(isset($passwordData['expires_in']) ? $passwordData['expires_in'] : 0),
     'login_ip_restriction' => isset($passwordData['allow_login_from_ip']) && trim($passwordData['allow_login_from_ip']) != '',
     'one_login_per_account' => $configInstance->getSetting( 'site', 'one_login_per_account', false ) == true,

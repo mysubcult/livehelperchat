@@ -45,7 +45,7 @@ try {
             }
         }
 
-        if (filter_var($resolvedIp, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        if (erLhcoreClassIPDetect::isPublicIP($resolvedIp) === false) {
             http_response_code(403);
             exit;
         }
@@ -60,7 +60,7 @@ try {
 	$file = erLhcoreClassModelChatFile::fetch((int)$Params['user_parameters']['file_id']);
 	$hash = $Params['user_parameters']['hash'];
 
-	if ( is_object($file) && $hash == $file->security_hash ) {
+	if ( is_object($file) && erLhcoreClassChat::safeHashEquals($file->security_hash, $hash) ) {
 
         $fileData = (array)erLhcoreClassModelChatConfig::fetch('file_configuration')->data;
 

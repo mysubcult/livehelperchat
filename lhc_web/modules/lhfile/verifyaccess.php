@@ -5,11 +5,11 @@ try {
 	$file = erLhcoreClassModelChatFile::fetch((int)$Params['user_parameters']['file_id']);
 	$hash = $Params['user_parameters']['hash'];
 
-	if ( $hash == $file->security_hash ) {
+	if ( $file instanceof erLhcoreClassModelChatFile && erLhcoreClassChat::safeHashEquals($file->security_hash, $hash) ) {
 
         if (isset($Params['user_parameters_unordered']['reverify']) && $Params['user_parameters_unordered']['reverify'] == 'true') {
             erLhcoreClassChatEventDispatcher::getInstance()->dispatch('file.verify_img_file', array('chat'=> $file->chat, 'chat_file' => $file));
-            echo json_encode(array('rescheduled' => true));
+            echo erLhcoreClassChat::safe_json_encode(array('rescheduled' => true));
             exit;
         }
 
@@ -59,7 +59,7 @@ try {
 
 		erLhcoreClassChatEventDispatcher::getInstance()->dispatch('file.verify', array('response' => & $response, 'chat_file' => $file));
 
-        echo json_encode($response);
+        echo erLhcoreClassChat::safe_json_encode($response);
   	}
 
 } catch (Exception $e) {

@@ -42,12 +42,13 @@ return array (
                     'allow_iframe_domain' => '',
                     'csp' => array(
                         'enabled' => true,
-                        'report_only' => false,
+                        'report_only' => false, // false - enforce all, true - all report only, array e.g ['img_src'] - only listed directives are report only
                         'log_violations' => true,
                         'script_src' => "'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com",
                         'style_src' => "'self' 'unsafe-inline' https://fonts.googleapis.com",
                         'connect_src' => "'self' https://maps.googleapis.com",
                         'worker_src' => "'self' blob:",
+                        'img_src' => "'self' data: blob: https://maps.gstatic.com https://maps.googleapis.com",
                         'object_src' => "'none'",
                         'base_uri' => "'self'",
                         'form_action' => "'self'",
@@ -123,6 +124,12 @@ return array (
                 'new_chat_sound_enabled' => true,
                 'new_message_sound_admin_enabled' => true,
                 'new_message_sound_user_enabled' => true,
+            ),
+            'ai' => array(
+                'mcp' => false, // External MCP endpoint (aimcp/mcp) allowed or not, by default false. Set to true for all, or IP/CIDR list and/or user IDs (e.g. '127.0.0.1,192.168.1.0/24', [1, 2], or [1, '127.0.0.1'])
+                'ai_help' => false, // Built-in AI Help assistant allowed or not, independent of 'mcp', by default false. Set to true for all, or IP/CIDR list and/or user IDs (e.g. '127.0.0.1,192.168.1.0/24', [1, 2], or [1, '127.0.0.1'])
+                'run_select_mcp' => false, // true or false (default). true also exposes the read-only DB tools (run_select, list_tables, get_table_schema) on the external MCP endpoint to anyone holding the MCP token. Still requires "Allow read-only database SELECT queries" in MCP Setup.
+                'run_select' => false, // Read-only DB tools (run_select, list_tables, get_table_schema) for the built-in AI Help (requires 'ai_help'). By default false. Set to true for all, or IP/CIDR list and/or user IDs (e.g. '127.0.0.1,192.168.1.0/24', [1, 2], '1,127.0.0.1', or ['ips' => ['127.0.0.1'], 'user_ids' => [1]])
             ),
             'memecache' =>
                 array (

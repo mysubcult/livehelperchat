@@ -553,7 +553,7 @@ class erLhcoreClassGenericBotActionRestapi
             $hash = $parts[1];
             try {
                 $file = erLhcoreClassModelChatFile::fetch($fileID);
-                if (is_object($file) && $hash == $file->security_hash) {
+                if (is_object($file) && erLhcoreClassChat::safeHashEquals($file->security_hash, $hash)) {
 
                     $URLHash = '';
                     if ($file->chat_id > 0) {
@@ -1539,8 +1539,7 @@ class erLhcoreClassGenericBotActionRestapi
                     $pinHostNames[] = $host . ':' . $port . ':' . $resolvedIp;
                 }
 
-                if (filter_var($resolvedIp, FILTER_VALIDATE_IP,
-                        FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                if (erLhcoreClassIPDetect::isPublicIP($resolvedIp) === false) {
 
                     return array(
                         'content' => 'Blocked: private/reserved IP '.$url,
@@ -2901,7 +2900,7 @@ class erLhcoreClassGenericBotActionRestapi
                                 $hash = $parts[1];
                                 try {
                                     $file = erLhcoreClassModelChatFile::fetch($fileID);
-                                    if (is_object($file) && $hash == $file->security_hash) {
+                                    if (is_object($file) && erLhcoreClassChat::safeHashEquals($file->security_hash, $hash)) {
                                         $fileBody = 'data:'.trim(explode(';', (string)$file->type)[0]).';base64,'.base64_encode(file_get_contents($file->file_path_server));
                                         $message->msg = str_replace($matches[0][$index], $fileBody, $message->msg);
                                     }
@@ -2919,7 +2918,7 @@ class erLhcoreClassGenericBotActionRestapi
                                 $hash = $parts[1];
                                 try {
                                     $file = erLhcoreClassModelChatFile::fetch($fileID);
-                                    if (is_object($file) && $hash == $file->security_hash) {
+                                    if (is_object($file) && erLhcoreClassChat::safeHashEquals($file->security_hash, $hash)) {
                                         $fileBody = base64_encode(file_get_contents($file->file_path_server));
                                         $message->msg = str_replace($matches[0][$index], $fileBody, $message->msg);
                                     }
@@ -3139,7 +3138,7 @@ class erLhcoreClassGenericBotActionRestapi
                          $hash = $parts[1];
                          try {
                              $file = erLhcoreClassModelChatFile::fetch($fileID);
-                             if (is_object($file) && $hash == $file->security_hash) {
+                             if (is_object($file) && erLhcoreClassChat::safeHashEquals($file->security_hash, $hash)) {
 
                                  $URLHash = '';
                                  if ($file->chat_id > 0) {

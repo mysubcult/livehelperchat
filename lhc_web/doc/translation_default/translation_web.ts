@@ -9818,6 +9818,18 @@
       <translation type="unfinished"/>
     </message>
     <message>
+      <source>Use https://internetdata.io</source>
+      <translation type="unfinished"/>
+    </message>
+    <message>
+      <source>Use https://www.ip2location.io</source>
+      <translation type="unfinished"/>
+    </message>
+    <message>
+      <source>Please enter your API key!</source>
+      <translation type="unfinished"/>
+    </message>
+    <message>
       <source>Use MaxMind, does not depend on any third party remote service</source>
       <translation type="unfinished"/>
     </message>

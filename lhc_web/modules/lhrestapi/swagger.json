@@ -1625,7 +1625,7 @@
           "chat"
         ],
         "summary": "Add message to chat as a user",
-        "description": "",
+        "description": "Chat `hash` is required. Use `/restapi/addmsguser` with REST API authentication to add a message without chat hash.",
         "produces": [
           "application/json"
         ],
@@ -1647,8 +1647,49 @@
           {
             "name": "hash",
             "in": "formData",
-            "description": "Hash. If you skip hash make sure you set validation headers. Otherwise it is are not required to set validation header.",
-            "required": false,
+            "description": "Chat hash",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Message added",
+            "schema": {
+                "$ref": "#/definitions/addmsguser"
+            }
+          },
+          "400": {
+            "description": "Error",
+            "schema": {
+            }
+          }
+        }
+      }
+    },
+    "/restapi/addmsguser": {
+      "post": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Add message to chat as a user",
+        "description": "Chat `hash` is not required, but request must be authenticated with REST API credentials. Use `/restapipublic/addmsguser` with chat `hash` for public (visitor) requests.",
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "msg",
+            "in": "formData",
+            "description": "Message",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "chat_id",
+            "in": "formData",
+            "description": "Chat ID",
+            "required": true,
             "type": "string"
           }
         ],
@@ -2770,13 +2811,13 @@
         ]
       }
     },
-    "/restapipublic/isonlinedepartment/{department_id}": {
+    "/restapi/isonlinedepartment/{department_id}": {
       "get": {
         "tags": [
           "online"
         ],
         "summary": "Check is department online",
-        "description": "Returns status for particular department",
+        "description": "Returns status for particular department. Requires `lhdepartment`, `see_all` permission or operator to be a member of the department.",
         "produces": [
           "application/json"
         ],
@@ -2829,16 +2870,21 @@
             "schema": {
             }
           }
-        }
+        },
+        "security": [
+          {
+            "login": []
+          }
+        ]
       }
     },
-    "/restapipublic/isonlineuser/{user_id}": {
+    "/restapi/isonlineuser/{user_id}": {
       "get": {
         "tags": [
           "online"
         ],
         "summary": "Check is user online",
-        "description": "Returns status for particular user",
+        "description": "Returns status for particular user. Requires `lhuser`, `userlistonlineall` permission or `lhuser`, `userlistonline` and operator to share a department.",
         "produces": [
           "application/json"
         ],
@@ -2863,7 +2909,12 @@
             "schema": {
             }
           }
-        }
+        },
+        "security": [
+          {
+            "login": []
+          }
+        ]
       }
     },
     "/restapipublic/isonlinechat/{chat_id}": {
@@ -2872,7 +2923,84 @@
           "online"
         ],
         "summary": "Check is user anyone from operators online for provided chat",
-        "description": "Returns status for particular user",
+        "description": "Returns status for particular user. Chat `hash` is required. Use `/restapi/isonlinechat/{chat_id}` with REST API authentication to check without chat hash.",
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "chat_id",
+            "in": "path",
+            "description": "Chat ID",
+            "required": true,
+            "type": "string",
+            "format": "int32"
+          },
+          {
+            "name": "hash",
+            "in": "query",
+            "description": "Chat hash",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "event",
+            "in": "query",
+            "description": "Event to",
+            "required": false,
+            "type": "string",
+            "format": "int32"
+          },
+          {
+            "name": "ignore_user_status",
+            "in": "query",
+            "description": "Ignore user status",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "include_users",
+            "in": "query",
+            "description": "Include operators status even if in departments settings it is chosen to ignore it.",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "exclude_bot",
+            "in": "query",
+            "description": "Exclude bot status",
+            "required": false,
+            "type": "boolean"
+          },
+          {
+            "name": "exclude_online_hours",
+            "in": "query",
+            "description": "Exclude online hours",
+            "required": false,
+            "type": "boolean"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "schema": {
+            }
+          },
+          "400": {
+            "description": "Error",
+            "schema": {
+            }
+          }
+        }
+      }
+    },
+    "/restapi/isonlinechat/{chat_id}": {
+      "get": {
+        "tags": [
+          "online"
+        ],
+        "summary": "Check is user anyone from operators online for provided chat",
+        "description": "Returns status for particular user. Chat `hash` is not required, but request must be authenticated with REST API credentials. Use `/restapipublic/isonlinechat/{chat_id}` with chat `hash` for public (visitor) requests.",
         "produces": [
           "application/json"
         ],
@@ -2933,7 +3061,12 @@
             "schema": {
             }
           }
-        }
+        },
+        "security": [
+          {
+            "login": []
+          }
+        ]
       }
     },
     "/restapi/groupsbyobject/{object_id}/{type}": {
@@ -3469,13 +3602,16 @@
         ]
       }
     },
-    "/groupchat/sync?rest_api=true": {
+    "/restapi/groupchatsync": {
       "post": {
         "tags": [
           "operators_chats"
         ],
         "summary": "Sync for a new group chat messages",
-        "description": "Required permissions - `lhgroupchat`, `use`",
+        "description": "Used by mobile app.\nRequired permissions - `lhgroupchat`, `use`. Private group chats are returned only to their members.\nAppend `/(opt)/status` to the URL to always include `result_status` (members list).",
+        "consumes": [
+          "application/json"
+        ],
         "produces": [
           "application/json"
         ],
@@ -3483,10 +3619,19 @@
           {
             "in": "body",
             "name": "body",
-            "description": "Sync request body",
+            "description": "Sync request body. Each item is `group_chat_id,last_message_id,last_group_sync_timestamp`",
             "required": true,
             "schema": {
-              "$ref": "#/definitions/User"
+              "type": "object",
+              "properties": {
+                "chats": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "example": ["12,345,0"]
+                }
+              }
             }
           }
         ],

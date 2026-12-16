@@ -43,6 +43,11 @@
       "lib/models"
     ]
   },
+  "autoload-dev": {
+    "psr-4": {
+      "Tests\\": "tests/"
+    }
+  },
   "repositories": [
     {
       "type":"package",
@@ -112,7 +117,7 @@
     "longman/telegram-bot": "dev-master#79e5e3abc82d130aa791bd767bd0980f7b85067c",
     "mcp/sdk": "^0.10.0",
     "michelf/php-markdown": "^2.0",
-    "minishlink/web-push": "^7.0",
+    "minishlink/web-push": "^10.0",
     "nickdnk/graph-sdk": "^8.0.1",
     "php-imap/php-imap": "dev-master#6b9a4647777387ecba4f8e32dd7fd31d0a6456a0",
     "slim/slim": "^4.14.0",
@@ -121,7 +126,28 @@
     "symfony/finder": "^7.4",
     "tgallice/fb-messenger-sdk": "dev-master#a0d103f38473891432965c0f5b38b142b5dbfc3c",
     "web-auth/webauthn-lib": "^5.3",
-    "webklex/php-imap": "^5.1.0"
+    "webklex/php-imap": "^6.2"
+  },
+  "require-dev": {
+    "mockery/mockery": "^1.6",
+    "phpunit/phpunit": "^11.5.3"
+  },
+  "scripts": {
+    "test": [
+      "lib/vendor/bin/phpunit"
+    ],
+    "test:reset-db": [
+      "@php tests/reset-db.php"
+    ],
+    "test:fresh": [
+      "@test:reset-db",
+      "@test"
+    ]
+  },
+  "scripts-descriptions": {
+    "test": "Run the PHPUnit test suite",
+    "test:reset-db": "Reset the test database from tests/fixtures/schema.sql",
+    "test:fresh": "Reset the test database and run the PHPUnit test suite"
   },
   "type": "project"
 }

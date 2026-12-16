@@ -856,7 +856,7 @@ class erLhcoreClassGenericBotWorkflow {
 
                                 if (is_object($file)) {
                                     // Check that user has permission to see the chat. Let say if user purposely types file bbcode
-                                    if ($partsFile[1] == $file->security_hash) {
+                                    if (erLhcoreClassChat::safeHashEquals($file->security_hash, $partsFile[1])) {
                                         if (preg_match('/' . $eventData['content']['preg_match'] . '/', $file->extension)) {
                                             $invalidMessage = false;
                                         } else {
@@ -2086,7 +2086,7 @@ class erLhcoreClassGenericBotWorkflow {
                 $chat->syncAndLock();
                 $trigger = erLhcoreClassModelGenericBotTrigger::fetch($payload);
 
-                if ($trigger->as_argument != 1) {
+                if (!($trigger instanceof erLhcoreClassModelGenericBotTrigger) || $trigger->as_argument != 1) {
                     throw new Exception('Trigger can not be passed as argument.');
                 }
 

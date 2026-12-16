@@ -104,9 +104,19 @@ class erLhcoreClassRestAPIHandler
         $authorization = isset($headers['Authorization']) ? $headers['Authorization'] : (isset($headers['authorization']) ? $headers['authorization'] : (isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION']) ? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] : null));
 
         if ($authorization !== null) {
-            
-            $dataAuthorisation = explode(' ', $authorization);
-            $apiData = explode(':', base64_decode($dataAuthorisation[1]),2);
+
+            $dataAuthorisation = explode(' ', trim($authorization), 2);
+
+            if (count($dataAuthorisation) != 2 || trim($dataAuthorisation[1]) === '') {
+                throw new Exception(erTranslationClassLhTranslation::getInstance()->getTranslation('lhrestapi/validation', 'Authorization failed!'));
+            }
+
+            $dataAuthorisation[1] = trim($dataAuthorisation[1]);
+
+            $apiData = explode(':', (string)base64_decode($dataAuthorisation[1]),2);
+
+            $authorised = false;
+            $user = null;
 
             if (strtolower($dataAuthorisation[0]) == 'bearer') {
 
@@ -119,13 +129,21 @@ class erLhcoreClassRestAPIHandler
 
                         $result = \LiveHelperChatExtension\ssoprovider\providers\erLhcoreClassOAuthHelper::validateBearer($dataAuthorisation[1]);
 
+                        $user = erLhcoreClassModelUser::fetch((int)$result['user_id']);
+
+                        if (!($user instanceof erLhcoreClassModelUser) || $user->disabled == 1) {
+                            throw new Exception(erTranslationClassLhTranslation::getInstance()->getTranslation('lhrestapi/validation', 'Authorization failed!'));
+                        }
+
                         $apiKey = new erLhAbstractModelRestAPIKey();
-                        $apiKey->user_id = $result['user_id'];
+                        $apiKey->user_id = $user->id;
                         $apiKey->active = 1;
-                        $apiKey->user = erLhcoreClassModelUser::fetch($apiKey->user_id);
-                        $apiData[0] = $apiKey->user->username;
+                        $apiKey->user = $user;
                         $handler = [];
                         $handler['api_key'] = $apiKey;
+
+                        // User based authentication, IP restrictions are applied below
+                        $authorised = true;
 
                     } else {
                         throw new Exception(erTranslationClassLhTranslation::getInstance()->getTranslation('lhrestapi/validation', 'Bearer authorization failed!'));
@@ -154,9 +172,6 @@ class erLhcoreClassRestAPIHandler
                 ));
             }
 
-            $authorised = false;
-            $user = null;
-
             if (!($apiKey instanceof erLhAbstractModelRestAPIKey)) {
 
                 $disabledByUser = erConfigClassLhConfig::getInstance()->getSetting('site', 'disable_rest_api_by_user',false);
@@ -164,6 +179,13 @@ class erLhcoreClassRestAPIHandler
                 // Rest API disabled by username and only by Rest API key's can be used
                 if ($disabledByUser === true){
                     throw new Exception(erTranslationClassLhTranslation::getInstance()->getTranslation('user/login','Authorization failed!'));
+                }
+
+                // Blocked IP is refused before the password is checked
+                $throttleSecondsLeft = erLhcoreClassModelUserLogin::getThrottleSecondsLeft();
+                if ($throttleSecondsLeft > 0) {
+                    header('Retry-After: ' . $throttleSecondsLeft);
+                    throw new Exception(erLhcoreClassModelUserLogin::getThrottleMessage($throttleSecondsLeft));
                 }
 
                 $user = erLhcoreClassModelUser::findOne(array('filter' => array('username' => $apiData[0])));
@@ -178,15 +200,7 @@ class erLhcoreClassRestAPIHandler
 
                 if (!($user instanceof erLhcoreClassModelUser) || !$passwordValid) {
 
-                    if ($user instanceof erLhcoreClassModelUser) {
-                        erLhcoreClassModelUserLogin::logUserAction(array(
-                            'type' => erLhcoreClassModelUserLogin::TYPE_LOGIN_ATTEMPT,
-                            'user_id' => $user->id,
-                            'msg' => erTranslationClassLhTranslation::getInstance()->getTranslation('user/login','Failed login. API')
-                        ));
-
-                        erLhcoreClassModelUserLogin::disableIfRequired($user);
-                    }
+                    erLhcoreClassModelUserLogin::logFailedLogin($user, erTranslationClassLhTranslation::getInstance()->getTranslation('user/login','Failed login. API'));
 
                     throw new Exception(erTranslationClassLhTranslation::getInstance()->getTranslation('lhrestapi/validation', 'Authorization failed!'));
                 } else {
@@ -1037,8 +1051,12 @@ class erLhcoreClassRestAPIHandler
         
             $json = json_encode($data, $options);
             
-            if (isset($_GET['callback'])) {
-                echo strip_tags($_GET['callback']) . '(' . $json . ')';
+            // Only plain JavaScript identifiers are accepted as JSONP callback. Arbitrary callback
+            // would turn this endpoint into a same origin script gadget and bypass CSP `script-src 'self'`
+            if (isset($_GET['callback']) && is_string($_GET['callback']) && preg_match('/^[A-Za-z_$][A-Za-z0-9_$.]{0,63}$/', $_GET['callback'])) {
+                header('Content-Type: application/javascript; charset=utf-8');
+                header('X-Content-Type-Options: nosniff');
+                echo '/**/' . $_GET['callback'] . '(' . $json . ')';
             } else {
                 echo $json;
             }

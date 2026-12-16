@@ -124,12 +124,24 @@ class erLhcoreClassModule{
                         $cspConfig = is_array(self::$cspSettings) ? self::$cspSettings : array();
                         $moduleCsp = isset($Params['module']['csp']) && is_array($Params['module']['csp']) ? $Params['module']['csp'] : array();
                         $permissionCspDirectives = array();
+                        $reportOnlyCspDirectives = array();
+
+                        // report_only: true - all directives are report only, false - all enforced,
+                        // array e.g ['img_src'] - only listed directives are report only
+                        $cspReportOnlyAll = !empty($cspConfig['report_only']) && !is_array($cspConfig['report_only']);
+                        $cspReportOnlyKeys = array();
+                        if (isset($cspConfig['report_only']) && is_array($cspConfig['report_only'])) {
+                            foreach ($cspConfig['report_only'] as $cspReportOnlyKey) {
+                                $cspReportOnlyKeys[] = str_replace('-', '_', strtolower(trim((string)$cspReportOnlyKey)));
+                            }
+                        }
 
                         $cspDefaultDirectives = array(
                             'script_src' => array('directive' => 'script-src', 'default' => "'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com"),
                             'style_src' => array('directive' => 'style-src', 'default' => "'self' 'unsafe-inline' https://fonts.googleapis.com"),
                             'connect_src' => array('directive' => 'connect-src', 'default' => "'self' https://maps.googleapis.com"),
                             'worker_src' => array('directive' => 'worker-src', 'default' => "'self' blob:"),
+                            'img_src' => array('directive' => 'img-src', 'default' => "'self' data: blob: https://maps.gstatic.com https://maps.googleapis.com"),
                             'object_src' => array('directive' => 'object-src', 'default' => "'none'"),
                             'base_uri' => array('directive' => 'base-uri', 'default' => "'self'"),
                             'form_action' => array('directive' => 'form-action', 'default' => "'self'"),
@@ -144,19 +156,29 @@ class erLhcoreClassModule{
                                         $cspValue .= ' ' . $moduleCspValue;
                                     }
                                 }
-                                $permissionCspDirectives[] = $cspDef['directive'] . ' ' . $cspValue;
+                                if ($cspReportOnlyAll || in_array($cspKey, $cspReportOnlyKeys, true)) {
+                                    $reportOnlyCspDirectives[] = $cspDef['directive'] . ' ' . $cspValue;
+                                } else {
+                                    $permissionCspDirectives[] = $cspDef['directive'] . ' ' . $cspValue;
+                                }
                             }
                         }
 
                         if (!isset($cspConfig['log_violations']) || !empty($cspConfig['log_violations'])) {
-                            $permissionCspDirectives[] = 'report-uri ' . erLhcoreClassDesign::baseurl('audit/logjserror');
+                            $cspReportUri = 'report-uri ' . erLhcoreClassDesign::baseurl('audit/logjserror');
+                            if (!empty($permissionCspDirectives)) {
+                                $permissionCspDirectives[] = $cspReportUri;
+                            }
+                            if (!empty($reportOnlyCspDirectives)) {
+                                $reportOnlyCspDirectives[] = $cspReportUri;
+                            }
                         }
 
-                        if (!empty($cspConfig['report_only'])) {
-                            header('Content-Security-Policy-Report-Only: ' . implode('; ', $permissionCspDirectives));
-                        } else {
-                            $cspDirectives = array_merge($cspDirectives, $permissionCspDirectives);
+                        if (!empty($reportOnlyCspDirectives)) {
+                            header('Content-Security-Policy-Report-Only: ' . implode('; ', $reportOnlyCspDirectives));
                         }
+
+                        $cspDirectives = array_merge($cspDirectives, $permissionCspDirectives);
                     }
 
                     header('Content-Security-Policy: ' . implode('; ', $cspDirectives));
@@ -325,6 +347,59 @@ class erLhcoreClassModule{
         self::logException($e);
     }
 
+    /**
+     * Only request describing $_SERVER entries are logged.
+     * Full $_SERVER holds environment variables (DB passwords, API keys) and Authorization/Cookie headers.
+     */
+    public static function getLoggableServerVars() {
+        $keys = array(
+            'REQUEST_METHOD',
+            'REQUEST_URI',
+            'QUERY_STRING',
+            'HTTP_HOST',
+            'HTTP_USER_AGENT',
+            'HTTP_REFERER',
+            'HTTP_ACCEPT_LANGUAGE',
+            'CONTENT_TYPE',
+            'CONTENT_LENGTH',
+            'REQUEST_TIME_FLOAT',
+            'REDIRECT_URL',
+            'REQUEST_SCHEME',
+            'HTTPS',
+            'HTTP_X_FORWARDED_PROTO',
+            'SERVER_PROTOCOL',
+            'SERVER_ADDR',
+            'HTTP_ORIGIN',
+            'HTTP_X_REQUESTED_WITH',
+            'HTTP_ACCEPT',
+            'HTTP_SEC_FETCH_MODE',
+            'HTTP_SEC_FETCH_SITE',
+            'HTTP_SEC_FETCH_DEST',
+            'HTTP_CF_IPCOUNTRY',
+            // Request correlation ids (Cloudflare, AWS ALB, Apache mod_unique_id)
+            'HTTP_CF_RAY',
+            'HTTP_X_AMZN_TRACE_ID',
+            'UNIQUE_ID',
+        );
+
+        $data = array();
+        foreach ($keys as $key) {
+            if (isset($_SERVER[$key])) {
+                $data[$key] = $_SERVER[$key];
+            }
+        }
+
+        if (class_exists('erLhcoreClassIPDetect')) {
+            try {
+                $data['IP'] = erLhcoreClassIPDetect::getIP();
+            } catch (Throwable $e) {
+                // IP detection should never break exception logging
+            }
+        }
+
+        return $data;
+    }
+
     public static function logException($e, $category = 'web_exception', $object_id = 0) {
 
         if (!file_exists('settings/settings.ini.php')) {
@@ -347,9 +422,9 @@ class erLhcoreClassModule{
             $stmt->bindValue(':message',$e->getMessage() . json_encode([
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
-                'server' => $_SERVER,
+                'server' => self::getLoggableServerVars(),
                 'trace' => $e->getTrace()
-            ],JSON_PRETTY_PRINT & JSON_INVALID_UTF8_IGNORE));
+            ],JSON_PRETTY_PRINT | JSON_INVALID_UTF8_IGNORE));
             $stmt->execute();
         } catch(PDOException $e) {
 
@@ -738,8 +813,18 @@ class erLhcoreClassModule{
             self::attatchExtensionListeners();
         }
 
-        self::$currentModuleName = preg_replace('/[^a-zA-Z0-9\-_]/', '', (string)$url->getParam( 'module' ));
-        self::$currentView = preg_replace('/[^a-zA-Z0-9\-_]/', '', (string)$url->getParam( 'function' ));
+        $rawModuleName = (string)$url->getParam( 'module' );
+        $rawView = (string)$url->getParam( 'function' );
+
+        // Invalid characters are rejected, not stripped. Stripping made `restapi;`, `rest.api`, `restapi%3b`
+        // resolve to `restapi` and bypass path based web server/proxy restrictions.
+        if (($rawModuleName !== '' && !preg_match('/^[a-zA-Z0-9\-_]+$/', $rawModuleName)) || ($rawView !== '' && !preg_match('/^[a-zA-Z0-9\-_]+$/', $rawView))) {
+            http_response_code(404);
+            exit;
+        }
+
+        self::$currentModuleName = $rawModuleName;
+        self::$currentView = $rawView;
 
         if (self::$currentModuleName == '' || (self::$currentModule = self::getModule(self::$currentModuleName)) === false) {
             $params = $cfg->getOverrideValue('site','default_url');
