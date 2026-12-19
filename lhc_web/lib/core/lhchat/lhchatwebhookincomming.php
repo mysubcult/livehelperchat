@@ -1157,17 +1157,14 @@ class erLhcoreClassChatWebhookIncoming {
 
         $db = ezcDbInstance::get();
 
-        // Check for block against online visitor record
-        // It's the only blocking option for third party chats
-        $vid = md5($incomingWebhook->id . '_' . $chatIdExternal);
-
         if ($eChat === false) {
 
             if ($sender === -2) {
                 throw new Exception('First message is operator message. We ignore those and do not start chat in that scenario');
             }
 
-            if (($onlineUser = erLhcoreClassModelChatOnlineUser::fetchByVid($vid)) !== false) {
+            // Check for block against online visitor record
+            if (($onlineUser = self::fetchOnlineVisitor($incomingWebhook->id, $chatIdExternal)) !== false) {
                 if (erLhcoreClassModelChatBlockedUser::isBlocked(['online_user_id' => $onlineUser->id])) {
                     throw new Exception('Blocked by online visitor profile!');
                 }
@@ -1223,7 +1220,7 @@ class erLhcoreClassChatWebhookIncoming {
 
                     if ($chat instanceof erLhcoreClassModelChat && $chat->status == erLhcoreClassModelChat::STATUS_CLOSED_CHAT) {
 
-                        if (($onlineUser = erLhcoreClassModelChatOnlineUser::fetchByVid($vid)) !== false) {
+                        if (($onlineUser = self::fetchOnlineVisitor($incomingWebhook->id, $chatIdExternal)) !== false) {
                             if (erLhcoreClassModelChatBlockedUser::isBlocked(['online_user_id' => $onlineUser->id])) {
                                 throw new Exception('Blocked by online visitor profile!');
                             }
@@ -2399,10 +2396,57 @@ class erLhcoreClassChatWebhookIncoming {
 
     }
 
+    /**
+     * Online visitor `vid` for a chat coming through an incoming webhook (Telegram, WhatsApp, ...).
+     * The `vid` is the only secret widget endpoints ask for, so it must not be derivable from the
+     * webhook id and the external chat id (often a public user id or a phone number).
+     */
+    public static function getOnlineVisitorVid($incomingId, $chatExternalId)
+    {
+        return substr(hash_hmac('sha256', 'webhook_vid_' . $incomingId . '_' . $chatExternalId, (string)erConfigClassLhConfig::getInstance()->getSetting('site', 'secrethash')), 0, 40);
+    }
+
+    /**
+     * `vid` used before it was signed. Only to find and migrate old online visitor records.
+     */
+    public static function getLegacyOnlineVisitorVid($incomingId, $chatExternalId)
+    {
+        return md5($incomingId . '_' . $chatExternalId);
+    }
+
+    /**
+     * Online visitor record of an incoming webhook chat, used to enforce blocks by online visitor profile
+     * (the only blocking option for third party chats). The record carries the signed `vid`, or still the
+     * legacy one until its next chat starts, so both are checked.
+     *
+     * @return erLhcoreClassModelChatOnlineUser|false
+     */
+    public static function fetchOnlineVisitor($incomingId, $chatExternalId)
+    {
+        foreach (array(self::getOnlineVisitorVid($incomingId, $chatExternalId), self::getLegacyOnlineVisitorVid($incomingId, $chatExternalId)) as $vid) {
+            $onlineUser = erLhcoreClassModelChatOnlineUser::fetchByVid($vid);
+            if ($onlineUser instanceof erLhcoreClassModelChatOnlineUser) {
+                return $onlineUser;
+            }
+        }
+
+        return false;
+    }
+
     public static function assignOnlineVisitor(& $chat, $eChat)
     {
         if ($chat->online_user_id == 0 && erLhcoreClassModelChatConfig::fetch('track_online_visitors')->current_value == 1) {
-            $vid = md5($eChat->incoming_id . '_' . $eChat->chat_external_id);
+            $vid = self::getOnlineVisitorVid($eChat->incoming_id, $eChat->chat_external_id);
+
+            // Records created before the `vid` was signed keep working under the new `vid`
+            if (!(erLhcoreClassModelChatOnlineUser::fetchByVid($vid) instanceof erLhcoreClassModelChatOnlineUser)) {
+                $legacyUser = erLhcoreClassModelChatOnlineUser::fetchByVid(self::getLegacyOnlineVisitorVid($eChat->incoming_id, $eChat->chat_external_id));
+                if ($legacyUser instanceof erLhcoreClassModelChatOnlineUser) {
+                    $legacyUser->vid = $vid;
+                    $legacyUser->updateThis(['update' => ['vid']]);
+                }
+            }
+
             $userInstance = erLhcoreClassModelChatOnlineUser::handleRequest(array(
                 'pages_count' => true,
                 'message_seen_timeout' => erLhcoreClassModelChatConfig::fetch('message_seen_timeout')->current_value,
@@ -2908,9 +2952,7 @@ class erLhcoreClassChatWebhookIncoming {
                 $incomingChat->incoming_id = $incomingWebhook->id;
             }
 
-            $vid = md5($incomingWebhook->id . '_' . $incomingChat->chat_external_id);
-
-            if (($onlineUser = erLhcoreClassModelChatOnlineUser::fetchByVid($vid)) !== false) {
+            if (($onlineUser = self::fetchOnlineVisitor($incomingWebhook->id, $incomingChat->chat_external_id)) !== false) {
                 if (erLhcoreClassModelChatBlockedUser::isBlocked(['online_user_id' => $onlineUser->id])) {
                     throw new Exception('Blocked by online visitor profile!');
                 }

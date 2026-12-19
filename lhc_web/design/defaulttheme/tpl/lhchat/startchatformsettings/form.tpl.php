@@ -448,13 +448,29 @@
                 <p class="small text-muted mb-0"><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Fields defined in this form (attr_prefill_admin) and Chat variables (jsvar) are always limited to the ones defined in back office.');?></p>
             </div>
 
+            <div class="form-group" ng-non-bindable>
+                <label class="d-block"><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Widget arguments which have to be passed encrypted (LHC_API.args)');?></label>
+                <?php $protectedArgsSelected = (isset($start_chat_data['protected_args']) && is_array($start_chat_data['protected_args'])) ? $start_chat_data['protected_args'] : array(); ?>
+                <?php foreach (erLhcoreClassChatValidator::getProtectableWidgetArguments() as $protectableArg) : ?>
+                    <label class="me-3"><input type="checkbox" name="ProtectedArgs[]" value="<?php echo htmlspecialchars($protectableArg)?>" <?php in_array($protectableArg, $protectedArgsSelected, true) ? print 'checked="checked"' : ''?> /> <?php echo htmlspecialchars($protectableArg)?></label>
+                <?php endforeach; ?>
+                <p class="small text-muted mb-0"><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Checked arguments are accepted only if they are encrypted with AES-256-GCM (v2), have an expiration time (__varex) and are bound to the argument name (use argument name as variable identifier, e.g. priority). Plain or invalid values are ignored. Use the test tool below to generate a value.');?><br><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','ignore_bot - encrypt value 1.');?><br><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','trigger_args - encrypt every value separately with its own name as variable identifier, e.g. the value of {message_invisible_1} with message_invisible_1.');?></p>
+            </div>
+
             <h4><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Encryption')?></h4>
 
             <div class="row">
                 <div class="col-4">
                     <div class="form-group" ng-non-bindable>
                         <label><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Encryption key, min length 40');?></label>
-                        <input class="form-control" type="text" id="encryption-key" name="CustomFieldsEncryption" value="<?php (isset($start_chat_data['custom_fields_encryption'])) ? print htmlspecialchars($start_chat_data['custom_fields_encryption']) : ''?>" />
+                        <?php $encryptionKeyIsSet = isset($start_chat_data['custom_fields_encryption']) && $start_chat_data['custom_fields_encryption'] != ''; ?>
+                        <div class="input-group">
+                            <input class="form-control" type="password" autocomplete="new-password" id="encryption-key" name="CustomFieldsEncryption" value="" placeholder="<?php if ($encryptionKeyIsSet) : ?><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Key is set. Leave empty to keep the current key.');?><?php endif; ?>" />
+                            <button class="btn btn-outline-secondary" type="button" title="<?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Show/hide');?>" onclick="var i=document.getElementById('encryption-key');var s=i.type==='password';i.type=s?'text':'password';this.querySelector('.material-icons').textContent=s?'visibility_off':'visibility';"><span class="material-icons me-0">visibility</span></button>
+                        </div>
+                        <?php if ($encryptionKeyIsSet) : ?>
+                        <label class="mt-2 small d-block"><input type="checkbox" value="on" name="CustomFieldsEncryptionRemove" /> <?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Remove encryption key');?></label>
+                        <?php endif; ?>
                         <label class="mt-2 small"><input type="checkbox" value="on" id="custom-fields-require-auth-enc" name="CustomFieldsRequireAuthEnc" <?php (isset($start_chat_data['custom_fields_require_auth_enc']) && $start_chat_data['custom_fields_require_auth_enc'] == true) ? print 'checked="checked"' : ''?> /> <?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Require AES-256-GCM (v2) for custom/legacy encrypted fields');?></label>
                     </div>
                 </div>
@@ -485,6 +501,14 @@
                                         $seenAadIdentifiers[$chatVarItem->var_identifier] = true;
                                 ?>
                                     <option value="<?php echo htmlspecialchars($chatVarItem->var_identifier)?>" data-js-var="<?php echo htmlspecialchars($chatVarItem->js_variable)?>" data-require-auth="<?php echo (int)$chatVarItem->require_auth_enc?>" data-require-varexp="<?php echo (int)$chatVarItem->require_varexp?>" data-require-key-binding="<?php echo (int)$chatVarItem->require_key_binding?>"><?php echo htmlspecialchars($chatVarItem->var_name)?></option>
+                                <?php endif; endforeach; ?>
+                                <?php foreach (erLhcoreClassChatValidator::getProtectableWidgetArguments() as $protectableArg) : if ($protectableArg == 'trigger_args') : ?>
+                                    <?php // Every trigger argument value is bound to its own slot name ?>
+                                    <?php for ($triggerArgSlot = 1; $triggerArgSlot <= 10; $triggerArgSlot++) : ?>
+                                    <option value="message_invisible_<?php echo $triggerArgSlot?>" data-js-var="" data-require-auth="1" data-require-varexp="1" data-require-key-binding="1"><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Widget argument');?> - trigger_args {message_invisible_<?php echo $triggerArgSlot?>}</option>
+                                    <?php endfor; ?>
+                                <?php elseif (!isset($seenAadIdentifiers[$protectableArg])) : ?>
+                                    <option value="<?php echo htmlspecialchars($protectableArg)?>" data-js-var="" data-require-auth="1" data-require-varexp="1" data-require-key-binding="1"><?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Widget argument');?> - <?php echo htmlspecialchars($protectableArg)?></option>
                                 <?php endif; endforeach; ?>
                             </datalist>
                             <input type="number" min="0" class="form-control" id="encrypted-ttl" style="max-width: 160px;" placeholder="<?php echo erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','TTL sec (__varex)');?>" aria-describedby="basic-addon2">
@@ -546,6 +570,7 @@
                                         'op': operation,
                                         'format': 'json',
                                         'key': $('#encryption-key').val(),
+                                        'settings_id': <?php echo isset($start_chat_item) ? ($start_chat_item->id > 0 ? (int)$start_chat_item->id : -1) : 0?>,
                                         'val': $('#encrypted-val').val(),
                                         'aad': aadVal,
                                         'js_var': jsVarName,

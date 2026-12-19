@@ -840,11 +840,17 @@ class erLhcoreClassAdminChatValidatorHelper {
             'customFieldCondition' => new ezcInputFormDefinitionElement(
 	            ezcInputFormDefinitionElement::OPTIONAL, 'unsafe_raw', null, FILTER_REQUIRE_ARRAY
 	        ),
+	        'CustomFieldsEncryptionRemove' => new ezcInputFormDefinitionElement(
+	            ezcInputFormDefinitionElement::OPTIONAL, 'boolean'
+	        ),
 	        'CustomFieldsEncryption' => new ezcInputFormDefinitionElement(
 	            ezcInputFormDefinitionElement::OPTIONAL, 'unsafe_raw'
 	        ),
 	        'CustomFieldsRequireAuthEnc' => new ezcInputFormDefinitionElement(
 	            ezcInputFormDefinitionElement::OPTIONAL, 'boolean'
+	        ),
+	        'ProtectedArgs' => new ezcInputFormDefinitionElement(
+	            ezcInputFormDefinitionElement::OPTIONAL, 'string', null, FILTER_REQUIRE_ARRAY
 	        ),
 	        'CustomAttrEnabled' => new ezcInputFormDefinitionElement(
 	            ezcInputFormDefinitionElement::OPTIONAL, 'boolean'
@@ -1120,13 +1126,17 @@ class erLhcoreClassAdminChatValidatorHelper {
 	        $data['name_require_option'] = 'required';
 	    }
 
-	    if ( $form->hasValidData( 'CustomFieldsEncryption' ) && $form->CustomFieldsEncryption != '' ) {
+	    // The saved key is never rendered back to the form. An empty field keeps the current key,
+	    // it is removed only when explicitly requested.
+	    if ( $form->hasValidData( 'CustomFieldsEncryptionRemove' ) && $form->CustomFieldsEncryptionRemove == true ) {
+	        $data['custom_fields_encryption'] = '';
+	    } elseif ( $form->hasValidData( 'CustomFieldsEncryption' ) && $form->CustomFieldsEncryption != '' ) {
 	        if (strlen($form->CustomFieldsEncryption) < 40) {
 	            $Errors[] = erTranslationClassLhTranslation::getInstance()->getTranslation('chat/startchatformsettings','Minimum 40 characters for encryption key!');
 	        } else {
 	           $data['custom_fields_encryption'] = $form->CustomFieldsEncryption;
 	        }
-	    } else {
+	    } elseif ( !isset($data['custom_fields_encryption']) ) {
 	        $data['custom_fields_encryption'] = '';
 	    }
 
@@ -1147,6 +1157,13 @@ class erLhcoreClassAdminChatValidatorHelper {
 	        $data['custom_attr_allowed'] = implode("\n", array_values(array_unique(array_filter(array_map('trim', preg_split('/[\r\n]+/', $form->CustomAttrAllowed)), 'strlen'))));
 	    } else {
 	        $data['custom_attr_allowed'] = '';
+	    }
+
+	    // Widget arguments which have to be passed encrypted. Plain values are ignored.
+	    if ( $form->hasValidData( 'ProtectedArgs' ) && !empty($form->ProtectedArgs) ) {
+	        $data['protected_args'] = array_values(array_intersect(erLhcoreClassChatValidator::getProtectableWidgetArguments(), $form->ProtectedArgs));
+	    } else {
+	        $data['protected_args'] = array();
 	    }
 
 	    // Name offline

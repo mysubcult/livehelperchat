@@ -2,6 +2,11 @@
 
 $requestPayload = json_decode(file_get_contents('php://input'),true);
 
+// Embed option do_not_track_url
+if (is_array($requestPayload) && (!empty($requestPayload['dnt']) || !empty($requestPayload['fields']['dnt']))) {
+    erLhcoreClassChatValidator::setDoNotTrackUrl(true);
+}
+
 erLhcoreClassRestAPIHandler::setHeaders('Content-Type: application/json', (isset($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : (isset($requestPayload['host']) && $requestPayload['host'] != '' ? $requestPayload['host'] : "*")));
 
 if (!isset($restAPI)) {
@@ -65,6 +70,22 @@ if (is_numeric($inputData->departament_id) && $inputData->departament_id > 0 && 
     $startDataFields = (array)$startData->data;
 }
 
+// Arguments which have to be passed encrypted are decrypted here, plain ones are ignored.
+if (isset($requestPayload['fields']) && is_array($requestPayload['fields'])) {
+    $requestPayload['fields'] = erLhcoreClassChatValidator::sanitizeWidgetArguments($requestPayload['fields'], $startDataFields);
+    $inputData->priority = (isset($requestPayload['fields']['priority']) && is_numeric($requestPayload['fields']['priority'])) ? (int)$requestPayload['fields']['priority'] : false;
+}
+
+// `ignore_bot` can also be passed in payload root. REST API calls are trusted.
+if (!isset($restAPI) && is_array($requestPayload) && isset($requestPayload['ignore_bot'])) {
+    $ignoreBotSanitized = erLhcoreClassChatValidator::sanitizeWidgetArguments(array('ignore_bot' => $requestPayload['ignore_bot']), $startDataFields);
+    if (isset($ignoreBotSanitized['ignore_bot'])) {
+        $requestPayload['ignore_bot'] = $ignoreBotSanitized['ignore_bot'];
+    } else {
+        unset($requestPayload['ignore_bot']);
+    }
+}
+
 if (isset($requestPayload['theme']) && ($themeId = erLhcoreClassChat::extractTheme($requestPayload['theme'])) !== false) {
     $additionalParams['theme'] = erLhAbstractModelWidgetTheme::fetch($themeId);
 }
@@ -117,6 +138,10 @@ if (!isset($Errors)) {
 
     $chat->referrer = erLhcoreClassChatValidator::sanitizeUrl($chat->referrer);
     $chat->session_referrer = erLhcoreClassChatValidator::sanitizeUrl(isset($requestPayload['fields']['r']) ? $requestPayload['fields']['r'] : '');
+
+    // do_not_track_url: page address only
+    $chat->referrer = erLhcoreClassChatValidator::trackedUrl($chat->referrer);
+    $chat->session_referrer = erLhcoreClassChatValidator::trackedUrl($chat->session_referrer);
 
     $Errors = erLhcoreClassChatValidator::validateStartChat($inputData,$startDataFields,$chat, $additionalParams);
 
@@ -222,14 +247,8 @@ if (empty($Errors)) {
         $db = ezcDbInstance::get();
         $db->beginTransaction();
 
-        // Reopen old chat if enabled
-        if ( erLhcoreClassModelChatConfig::fetch('track_online_visitors')->current_value == 1 && $inputData->vid != '' && erLhcoreClassModelChatConfig::fetch('reopen_chat_enabled')->current_value == 1 && ($onlineUser = erLhcoreClassModelChatOnlineUser::fetchByVid($inputData->vid)) instanceof erLhcoreClassModelChatOnlineUser ) {
-            erLhcoreClassChat::reopenChatWidgetV2($onlineUser, $chat, array(
-                'open_closed_chat_timeout' => erLhcoreClassModelChatConfig::fetch('open_closed_chat_timeout')->current_value,
-                'reopen_closed' => erLhcoreClassModelChatConfig::fetch('allow_reopen_closed')->current_value
-            ));
-        }
-
+        // Always a new chat. Reopening the visitor's previous chat by `vid` handed that chat,
+        // its transcript and a fresh hash to anyone who knew the `vid`.
         $chat->saveThis();
 
         $logRouting = (int)erLhcoreClassModelChatConfig::fetch('audit_configuration')->data['log_routing'];
@@ -244,12 +263,8 @@ if (empty($Errors)) {
         $paramsExecution = [];
 
         if (isset($requestPayload['fields']['trigger_args']) && is_array($requestPayload['fields']['trigger_args'])) {
-            $paramsExecution['replace_array'] = [];
-            foreach ($requestPayload['fields']['trigger_args'] as $argKey => $argVal) {
-                if (preg_match('/^\{message_invisible_([1-9]|10)\}$/', $argKey) && (is_int($argVal) || is_string($argVal))) {
-                    $paramsExecution['replace_array'][$argKey] = $argVal;
-                }
-            }
+            // Already decrypted by sanitizeWidgetArguments if `trigger_args` is protected
+            $paramsExecution['replace_array'] = erLhcoreClassChatValidator::sanitizeTriggerArgs($requestPayload['fields']['trigger_args'], []);
         }
 
         // Handle subject
@@ -270,7 +285,9 @@ if (empty($Errors)) {
 
             if ($userInstance !== false) {
 
-                if (isset($requestPayload['invitation_id']) && is_numeric($requestPayload['invitation_id'])) {
+                // Only the invitation the visitor was actually shown. An arbitrary id put that
+                // invitation's text into the chat and executed its bot trigger.
+                if (isset($requestPayload['invitation_id']) && $userInstance->canShowInvitation($requestPayload['invitation_id'])) {
                     $chat->invitation_id = (int)$requestPayload['invitation_id'];
 
                     $onlineAttrSystem = $userInstance->online_attr_system_array;
@@ -683,7 +700,7 @@ if (empty($Errors)) {
         'chatData' => array (
             'id' => $chat->id,
             'hash' => $chat->hash,
-            'lmsg_id' => (is_numeric($chat->old_last_msg_id) ? $chat->old_last_msg_id : 0)
+            'lmsg_id' => 0
         )
     );
 

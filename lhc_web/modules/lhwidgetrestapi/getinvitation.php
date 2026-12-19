@@ -3,6 +3,10 @@
 
 erLhcoreClassRestAPIHandler::setHeaders();
 
+// Response carries the visitor's invitation text, never let a proxy cache it
+header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+header("Pragma: no-cache");
+
 if (!empty($_GET) && $_SERVER['REQUEST_METHOD'] === 'GET') {
     $payload = $_GET;
 } else {
@@ -13,18 +17,19 @@ if (!is_array($payload)) {
     $payload = [];
 }
 
-if (isset($payload['vid_id']) && is_numeric($payload['vid_id'])) {
-    $onlineUser = erLhcoreClassModelChatOnlineUser::fetch($payload['vid_id']);
-} else {
-    $onlineUser = erLhcoreClassModelChatOnlineUser::fetchByVid((string)($payload['vid'] ?? ''));
-}
+// `vid` is the visitor secret. `vid_id` only speeds up the lookup and never replaces `vid`.
+$onlineUser = erLhcoreClassModelChatOnlineUser::fetchByVidForWidget($payload['vid'] ?? null, $payload['vid_id'] ?? null);
 
-if (!($onlineUser instanceof erLhcoreClassModelChatOnlineUser) || $onlineUser->vid != ($payload['vid'] ?? '')) {
+if (!($onlineUser instanceof erLhcoreClassModelChatOnlineUser)) {
     erLhcoreClassRestAPIHandler::outputResponse(array('status' => false));
     exit;
 }
 
-if (isset($payload['invitation']) && is_numeric($payload['invitation']) && $payload['invitation'] > 0) {
+$invitationData = false;
+
+// Only the invitation assigned server side or one `checkinvitation` offered. An arbitrary id let a
+// visitor pick any invitation text, including returning visitor messages filled with `{nick}`.
+if (isset($payload['invitation']) && $onlineUser->canShowInvitation($payload['invitation'])) {
     $invitationData = erLhAbstractModelProactiveChatInvitation::setInvitation($onlineUser, (int)$payload['invitation']);
 }
 

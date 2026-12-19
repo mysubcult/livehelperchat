@@ -16,7 +16,27 @@ if (isset($_POST['op']) && isset($_POST['key']) && isset($_POST['val'])) {
     $requireVarExp = isset($_POST['require_varexp']) && (string)$_POST['require_varexp'] === '1';
     $requireKeyBinding = isset($_POST['require_key_binding']) && (string)$_POST['require_key_binding'] === '1';
 
-    $keyForSnippet = $key !== '' ? $key : 'YOUR_ENCRYPTION_KEY_MIN_40_CHARS';
+    $usingSavedKey = false;
+    if ($key === '' && isset($_POST['settings_id']) && is_numeric($_POST['settings_id']) && (int)$_POST['settings_id'] >= 0) {
+        // Key field is empty because the saved key is never sent to the browser. Use the saved one.
+        $settingsId = (int)$_POST['settings_id'];
+        $savedData = array();
+        if ($settingsId > 0) {
+            $startSettings = erLhcoreClassModelChatStartSettings::fetch($settingsId);
+            if ($startSettings instanceof erLhcoreClassModelChatStartSettings) {
+                $savedData = (array)$startSettings->data_array;
+            }
+        } else {
+            $savedData = (array)erLhcoreClassModelChatConfig::fetch('start_chat_data')->data;
+        }
+        if (isset($savedData['custom_fields_encryption']) && $savedData['custom_fields_encryption'] != '') {
+            $key = $savedData['custom_fields_encryption'];
+            $usingSavedKey = true;
+        }
+    }
+
+    // Never echo the saved key back to the browser.
+    $keyForSnippet = ($key !== '' && $usingSavedKey === false) ? $key : 'YOUR_ENCRYPTION_KEY_MIN_40_CHARS';
     $lines = array('$key = ' . var_export($keyForSnippet, true) . ';');
 
     if ($operation == 'encrypt') {
@@ -36,6 +56,12 @@ if (isset($_POST['op']) && isset($_POST['key']) && isset($_POST['val'])) {
 
         if ($jsVar !== '') {
             $lines[] = '// ' . $jsVar . " = '<?php echo \$encrypted; ?>';";
+        } elseif ($aad === 'ignore_bot') {
+            $lines[] = "// Widget argument, e.g. window.\$_LHC.eventListener.emitEvent('sendChildEvent',[{'cmd' : 'attr_set', 'arg' : {'type':'attr_set','attr': ['api_data'], data : {'ignore_bot' : '<?php echo \$encrypted; ?>'}}}]);";
+        } elseif (preg_match('/^message_invisible_([1-9]|10)$/', $aad)) {
+            $lines[] = "// Widget argument trigger_args, e.g. window.\$_LHC.eventListener.emitEvent('sendChildEvent',[{'cmd' : 'attr_set', 'arg' : {'type':'attr_set','attr': ['api_data'], data : {'trigger_args' : {'{" . $aad . "}' : '<?php echo \$encrypted; ?>'}}}}]);";
+        } elseif (in_array($aad, erLhcoreClassChatValidator::getProtectableWidgetArguments(), true)) {
+            $lines[] = '// Widget argument, e.g. LHC_API.args.' . $aad . " = '<?php echo \$encrypted; ?>';";
         }
         $phpCode = implode("\n", $lines);
     } elseif ($operation == 'decrypt') {

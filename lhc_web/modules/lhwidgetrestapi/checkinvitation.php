@@ -26,8 +26,19 @@ if (isset($_GET['dep'])) {
     $department = false;
 }
 
+// Protected arguments have to be passed encrypted
+$widgetStartData = erLhcoreClassChatValidator::getStartChatSettingsByDepartment(is_array($department) && !empty($department) ? reset($department) : 0);
+
+if (isset($_GET['tag'])) {
+    $_GET['tag'] = erLhcoreClassChatValidator::sanitizeWidgetTag((string)$_GET['tag'], $widgetStartData);
+}
+
+if (isset($_GET['idnt'])) {
+    $_GET['idnt'] = erLhcoreClassChatValidator::sanitizeWidgetString('identifier', $_GET['idnt'], $widgetStartData);
+}
+
 if (isset($_GET['ua'])) {
-    $uarguments = explain(',',$_GET['ua']);
+    $uarguments = explode(',',$_GET['ua']);
 } else {
     $uarguments = false;
 }
@@ -79,6 +90,8 @@ if ($userInstance->invitation_id == -1) {
 
 $dynamic = true;
 
+$offeredInvitations = [];
+
 if ($userInstance->reopen_chat == 1 && ($chat = $userInstance->chat) !== false && $chat->user_status == erLhcoreClassModelChat::USER_STATUS_PENDING_REOPEN) {
     $reopen_chat = $chat;
     $dynamic = false;
@@ -96,6 +109,7 @@ if ($dynamic == true && $userInstance->message_seen == 0 && ($userInstance->oper
                 continue; // Skip if particular invitation was already shown
             }
 
+            $offeredInvitations[] = $dynamicInvitation->id;
             $outputResponse['dynamic'][] = array(
                 'id' => $dynamicInvitation->id,
                 'type' => $dynamicInvitation->event_type,
@@ -180,6 +194,7 @@ if (isset($_GET['init']) && $_GET['init'] == 1) {
 
     $injectInvitations = erLhcoreClassModelChatOnlineUser::getInjectHTMLInvitation(array('online_user' => $userInstance, 'tag' => isset($_GET['tag']) ? $_GET['tag'] : false));
     foreach ($injectInvitations as $injectInvitation) {
+        $offeredInvitations[] = $injectInvitation->id;
         $outputResponse['dynamic'][] = array(
             'id' => $injectInvitation->id,
             'type' => $injectInvitation->event_type,
@@ -191,6 +206,11 @@ if (isset($_GET['init']) && $_GET['init'] == 1) {
     }
 }
 
+
+// `getinvitation` shows only invitations offered here or assigned server side
+if (!empty($offeredInvitations) && $userInstance->rememberOfferedInvitations($offeredInvitations)) {
+    $userInstance->updateThis(['update' => ['online_attr_system']]);
+}
 
 $outputResponse['qinv'] = isset($userInstance->online_attr_system_array['qinv']) || ($userInstance->has_message_from_operator == false && isset($appendInvitation) && $appendInvitation == true);
 

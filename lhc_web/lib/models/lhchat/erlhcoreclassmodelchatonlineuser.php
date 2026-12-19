@@ -4,6 +4,9 @@ class erLhcoreClassModelChatOnlineUser
 {
     use erLhcoreClassDBTrait;
 
+    // How many invitations offered by `checkinvitation` are remembered per visit
+    const OFFERED_INVITATIONS_LIMIT = 50;
+
     public static $dbTable = 'lh_chat_online_user';
 
     public static $dbTableId = 'id';
@@ -765,10 +768,11 @@ class erLhcoreClassModelChatOnlineUser
     }
 
     public static function getReferer(){
+        // Page URL travels in Referer/Origin headers too, so do_not_track_url strips them as well
         if (isset($_SERVER['HTTP_REFERER']) && !empty($_SERVER['HTTP_REFERER'])) {
-            return erLhcoreClassChatValidator::sanitizeUrl(str_replace(['https://','http://'],'//',$_SERVER['HTTP_REFERER']));
+            return erLhcoreClassChatValidator::trackedUrl(str_replace(['https://','http://'],'//',$_SERVER['HTTP_REFERER']));
         } elseif (isset($_SERVER['HTTP_ORIGIN']) && $_SERVER['HTTP_ORIGIN'] != '') {
-            return erLhcoreClassChatValidator::sanitizeUrl(str_replace(['https://','http://'],'//',$_SERVER['HTTP_ORIGIN']));
+            return erLhcoreClassChatValidator::trackedUrl(str_replace(['https://','http://'],'//',$_SERVER['HTTP_ORIGIN']));
         }
         return '';
     }
@@ -783,6 +787,106 @@ class erLhcoreClassModelChatOnlineUser
     public static function isValidVid($vid)
     {
         return is_string($vid) && preg_match('/^[a-zA-Z0-9_\-.]{1,50}$/', $vid) === 1;
+    }
+
+    /**
+     * Visitor supplied `vid` must be a valid string and exactly match this record vid.
+     * Never compare with `!=`, JSON `true` would loosely match any non empty vid.
+     */
+    public function matchesVid($vid)
+    {
+        return self::isValidVid($vid) && erLhcoreClassChat::safeHashEquals((string)$this->vid, $vid);
+    }
+
+    /**
+     * Remember invitations `widgetrestapi/checkinvitation` offered to this visitor as dynamic
+     * (mouse out, idle) or inject HTML invitations. Ids are added to the ones offered earlier
+     * during this visit, so a listener armed on another open page keeps working.
+     *
+     * @return bool true if the list changed and `online_attr_system` has to be saved
+     */
+    public function rememberOfferedInvitations(array $invitationIds)
+    {
+        $onlineAttrSystem = $this->online_attr_system_array;
+        if (!is_array($onlineAttrSystem)) {
+            $onlineAttrSystem = [];
+        }
+
+        $current = (isset($onlineAttrSystem['lhc_inv_offered']) && is_array($onlineAttrSystem['lhc_inv_offered'])) ? array_map('intval', $onlineAttrSystem['lhc_inv_offered']) : [];
+
+        $offered = $current;
+        foreach ($invitationIds as $invitationId) {
+            $invitationId = (int)$invitationId;
+            if ($invitationId > 0 && !in_array($invitationId, $offered, true)) {
+                $offered[] = $invitationId;
+            }
+        }
+
+        // Keep the newest ones only
+        $offered = array_slice($offered, -self::OFFERED_INVITATIONS_LIMIT);
+
+        if ($offered === $current) {
+            return false;
+        }
+
+        $onlineAttrSystem['lhc_inv_offered'] = $offered;
+        $this->online_attr_system_array = $onlineAttrSystem;
+        $this->online_attr_system = json_encode($onlineAttrSystem);
+
+        return true;
+    }
+
+    /**
+     * `widgetrestapi/getinvitation` assigns the invitation the visitor names, which writes its text
+     * into `operator_message` and fills `{nick}` from the visitor's last chat. The visitor may only
+     * name the invitation the server assigned or one `checkinvitation` offered, never an arbitrary id.
+     *
+     * @param mixed $invitationId
+     * @return bool
+     */
+    public function canShowInvitation($invitationId)
+    {
+        if (is_string($invitationId) && ctype_digit($invitationId)) {
+            $invitationId = (int)$invitationId;
+        }
+
+        if (!is_int($invitationId) || $invitationId <= 0) {
+            return false;
+        }
+
+        if ((int)$this->invitation_id === $invitationId) {
+            return true;
+        }
+
+        $onlineAttrSystem = $this->online_attr_system_array;
+
+        return is_array($onlineAttrSystem) &&
+            isset($onlineAttrSystem['lhc_inv_offered']) &&
+            is_array($onlineAttrSystem['lhc_inv_offered']) &&
+            in_array($invitationId, array_map('intval', $onlineAttrSystem['lhc_inv_offered']), true);
+    }
+
+    /**
+     * Fetch online visitor for a widget request. Numeric `vid_id` is only a lookup shortcut,
+     * the request must still prove ownership with the matching `vid`.
+     */
+    public static function fetchByVidForWidget($vid, $vidId = null)
+    {
+        if (!self::isValidVid($vid)) {
+            return false;
+        }
+
+        if (is_int($vidId) || (is_string($vidId) && ctype_digit($vidId))) {
+            $onlineUser = self::fetch((int)$vidId);
+        } else {
+            $onlineUser = self::fetchByVid($vid);
+        }
+
+        if (!($onlineUser instanceof erLhcoreClassModelChatOnlineUser) || !$onlineUser->matchesVid($vid)) {
+            return false;
+        }
+
+        return $onlineUser;
     }
 
     public static function handleRequest($paramsHandle = array())
@@ -857,7 +961,14 @@ class erLhcoreClassModelChatOnlineUser
                             $item->online_attr_system = json_encode($onlineAttrSystem);
                             $item->online_attr_system_array = $onlineAttrSystem;
                         }
-                        
+
+                        // Invitations offered during the previous visit
+                        if (isset($onlineAttrSystem['lhc_inv_offered'])) {
+                            unset($onlineAttrSystem['lhc_inv_offered']);
+                            $item->online_attr_system = json_encode($onlineAttrSystem);
+                            $item->online_attr_system_array = $onlineAttrSystem;
+                        }
+
                         $returningVisitor = true;
 
                         if (isset($onlineAttrSystem['lhc_ir'])) {
@@ -878,7 +989,7 @@ class erLhcoreClassModelChatOnlineUser
                     $item->ip = isset($paramsHandle['ip']) ? $paramsHandle['ip'] : erLhcoreClassIPDetect::getIP();
                     $item->vid = mb_substr($paramsHandle['vid'],0,50);
                     $item->identifier = (isset($paramsHandle['identifier']) && !empty($paramsHandle['identifier']) && is_string($paramsHandle['identifier'])) ? erLhcoreClassChatValidator::sanitizePlainText($paramsHandle['identifier'], 50) : '';
-                    $item->referrer = erLhcoreClassChatValidator::sanitizeUrl(isset($_GET['r']) && is_string($_GET['r']) ? rawurldecode($_GET['r']) : '');
+                    $item->referrer = erLhcoreClassChatValidator::trackedUrl(isset($_GET['r']) && is_string($_GET['r']) ? rawurldecode($_GET['r']) : '');
                     $item->total_visits = 1;
                     $item->last_visit_prev = time();
 
@@ -1066,7 +1177,7 @@ class erLhcoreClassModelChatOnlineUser
                 }
 
                 if ($newVisitor === true) {
-                    $location = erLhcoreClassChatValidator::sanitizeUrl(isset($_POST['l']) && is_string($_POST['l']) ? $_POST['l'] : (isset($_GET['l']) && is_string($_GET['l']) ? rawurldecode($_GET['l']) : ''));
+                    $location = erLhcoreClassChatValidator::trackedUrl(isset($_POST['l']) && is_string($_POST['l']) ? $_POST['l'] : (isset($_GET['l']) && is_string($_GET['l']) ? rawurldecode($_GET['l']) : ''));
                     $onlineAttr['init'] = 'NEW_VID: ' . $item->vid . (!empty($onlineAttr) ? ' | ' . json_encode($onlineAttr) : '') . ($location != '' ? ' | ' . $location : '');
                 }
 
@@ -1113,9 +1224,16 @@ class erLhcoreClassModelChatOnlineUser
             if (!isset($paramsHandle['check_message_operator']) || (isset($paramsHandle['pages_count']) && $paramsHandle['pages_count'] == true)) {
                 $item->user_agent = erLhcoreClassChatValidator::sanitizePlainText(isset($_POST['ua']) && is_string($_POST['ua']) ? $_POST['ua'] : (isset($_SERVER['HTTP_USER_AGENT']) ? (string)$_SERVER['HTTP_USER_AGENT'] : ''));
                 $location = isset($_POST['l']) && is_string($_POST['l']) ? $_POST['l'] : (isset($_GET['l']) && is_string($_GET['l']) ? rawurldecode($_GET['l']) : ($item->current_page == '' ? self::getReferer() : null));
+                if (erLhcoreClassChatValidator::isDoNotTrackUrl()) {
+                    // Also strip page and referrer stored before tracking was limited
+                    $item->referrer = erLhcoreClassChatValidator::trackedUrl($item->referrer);
+                    if ($location === null) {
+                        $location = $item->current_page;
+                    }
+                }
                 $locationPrevious = $item->current_page;
                 if ($location !== null) {
-                    $item->current_page = erLhcoreClassChatValidator::sanitizeUrl($location);
+                    $item->current_page = erLhcoreClassChatValidator::trackedUrl($location);
                 }
                 $item->page_title = isset($_POST['dt']) && is_string($_POST['dt']) ? erLhcoreClassChatValidator::sanitizePlainText($_POST['dt'], 250) : (isset($_GET['dt']) && is_string($_GET['dt']) ? erLhcoreClassChatValidator::sanitizePlainText(rawurldecode($_GET['dt']), 250) : $item->page_title);
                 $item->last_visit = time();

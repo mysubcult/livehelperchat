@@ -77,14 +77,16 @@ class _nodeJSChat {
                     // We want to receive signal is widget open in any of the windows
                     //attributes.mode != 'embed' && !attributes.widgetStatus.value && socket.transmitPublish('uo_' + vid, {op: 'ws_isopen', 'clientId' : sampleChannel.client.clientId});
 
-                    // We want to publish request to receive all the vars other instances has
-                    if (attributes.lhc_var !== null) {
+                    // Disabled: check_vars/current_vars carried the visitor's lhc_var over uo_<vid>, so anyone
+                    // knowing the visitor's vid could read them or overwrite them (init:false replaces values).
+                    // Other tabs of the same browser sync lhc_var through the BroadcastChannel in index.js.
+                    /*if (attributes.lhc_var !== null) {
                         socket.transmitPublish('uo_' + vid, { 'clientId' : sampleChannel.client.clientId, op: 'check_vars', 'init':false, 'lhc_var': attributes.lhc_var});
                         attributes.eventEmitter.addListener('jsVarsUpdated', function () {
                             ignoreVars === false && attributes.ignoreVars === false && socket.transmitPublish('uo_' + vid, {'clientId' : sampleChannel.client.clientId, op:'current_vars', 'init':false, 'lhc_var': attributes.lhc_var});
                             ignoreVars = false;
                         });
-                    }
+                    }*/
 
                     // Subscribe to widget status, just ignore initial status
                     /*attributes.mode != 'embed' && attributes.widgetStatus.subscribe((data) => {
@@ -98,12 +100,14 @@ class _nodeJSChat {
                         socket.transmitPublish('uo_' + vid, {op: 'wstatus', status: data, 'clientId' : sampleChannel.client.clientId,});
                     }, true);*/
 
-                    // Listen for chat started event and dispatch to other windows
-                    attributes.eventEmitter.addListener('chatStarted', function (data, mode) {
+                    // Disabled: chat_started carried the chat id and hash over uo_<vid>, so anyone
+                    // knowing the visitor's vid could read the chat credentials or inject a fake chat.
+                    // Other tabs of the same browser are informed through the BroadcastChannel in index.js.
+                    /*attributes.eventEmitter.addListener('chatStarted', function (data, mode) {
                         if (mode !== 'popup' || attributes.kcw === true) {
                             socket.transmitPublish('uo_' + vid, {op: 'chat_started', data: data, 'clientId' : sampleChannel.client.clientId,});
                         }
-                    });
+                    });*/
                 } catch (e) {
                     console.log(e);
                 }
@@ -113,7 +117,9 @@ class _nodeJSChat {
                             attributes.eventEmitter.emitEvent('checkMessageOperator');
                         } else if (op.op == 'is_online') {
                             socket.transmitPublish('ous_'+instance_id,{op:'vi_online', status: true, vid: vid});
-                        } else if (op.op == 'chat_started') {
+                        } /* chat_started is no longer accepted from the socket: a forged one would offer the
+                             visitor to reopen somebody else's chat. See the disabled publisher above.
+                        else if (op.op == 'chat_started') {
                             try {
                                 if (attributes.userSession.id === null && op.data.id && sampleChannel.client.clientId != op.clientId) {
                                     chatEvents.sendChildEvent('reopenNotification', [{
@@ -124,7 +130,7 @@ class _nodeJSChat {
                             } catch (e) {
                                 console.log(e);
                             }
-                        } /*else if (op.op == 'ws_isopen') {
+                        } */ /*else if (op.op == 'ws_isopen') {
                             try {
                                 if (attributes.mode != 'embed' && attributes.widgetStatus.value && sampleChannel.client.clientId != op.clientId) {
                                     socket.transmitPublish('uo_'+vid,{op:'wstatus', status: true});
@@ -142,7 +148,9 @@ class _nodeJSChat {
                             } catch (e) {
                                 console.log(e);
                             }
-                        }*/ else if (op.op == 'current_vars' || op.op == 'check_vars') {
+                        }*/ /* current_vars/check_vars are no longer accepted from the socket: a forged one would
+                             overwrite the visitor's lhc_var. See the disabled publisher above.
+                        else if (op.op == 'current_vars' || op.op == 'check_vars') {
                             try {
                                 if (sampleChannel.client.clientId != op.clientId){
                                     if (op.lhc_var && attributes.lhc_var !== null) {
@@ -162,7 +170,7 @@ class _nodeJSChat {
                             } catch (e) {
                                 console.log(e);
                             }
-                        }
+                        } */
                     }
                 } catch (e) {
                     // shut up old browsers

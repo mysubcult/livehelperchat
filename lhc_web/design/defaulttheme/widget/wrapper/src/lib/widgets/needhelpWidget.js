@@ -118,7 +118,7 @@ export class needhelpWidget{
         }
 
         if (this.attributes.theme) {
-            this.cont.insertCssRemoteFile({onerror: () => onStyleError('theme'), onload: () => {this.loadStatus['theme'] = true; this.checkLoadStatus()}, id : "lhc-theme-needhelp", crossOrigin : "anonymous",  href : this.attributes.LHC_API.args.lhc_base_url + '/widgetrestapi/themeneedhelp/' + this.attributes.theme + '?v=' + this.attributes.theme_v}, true);
+            this.cont.insertCssRemoteFile({onerror: () => onStyleError('theme'), onload: () => {this.loadStatus['theme'] = true; this.checkLoadStatus()}, id : "lhc-theme-needhelp", crossOrigin : "anonymous",  href : this.attributes.LHC_API.args.lhc_base_url + 'widgetrestapi/themeneedhelp/' + this.attributes.theme + '?v=' + this.attributes.theme_v}, true);
         } else {
             this.loadStatus['theme'] = true;
             this.checkLoadStatus();
@@ -228,7 +228,7 @@ export class needhelpWidget{
     reloadTheme() {
         if (this.onClick) this.hide();
         if (this.attributes.theme) {
-            this.cont.insertCssRemoteFile({id: 'lhc-theme-needhelp', crossOrigin: 'anonymous', href: this.attributes.LHC_API.args.lhc_base_url + '/widgetrestapi/themeneedhelp/' + this.attributes.theme + '?v=' + Date.now()});
+            this.cont.insertCssRemoteFile({id: 'lhc-theme-needhelp', crossOrigin: 'anonymous', href: this.attributes.LHC_API.args.lhc_base_url + 'widgetrestapi/themeneedhelp/' + this.attributes.theme + '?v=' + Date.now()});
         }
     }
 
