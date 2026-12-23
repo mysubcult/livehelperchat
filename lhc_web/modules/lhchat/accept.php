@@ -6,6 +6,12 @@ if (!erLhcoreClassUserUtils::validateLoginSiteAccess()) {
 	exit;
 }
 
+// Refuse upfront if login is not allowed from this IP. Already logged operator is redirected to the chat below.
+if (!erLhcoreClassUser::instance()->isLogged() && !erLhcoreClassUserUtils::isLoginIpAllowed()) {
+	$Result = erLhcoreClassUserUtils::getLoginIpDeniedResult();
+	return;
+}
+
 $cfgSite = erConfigClassLhConfig::getInstance();
 $secretHash = $cfgSite->getSetting( 'site', 'secrethash' );
 
@@ -14,14 +20,12 @@ if (erLhcoreClassModelChatAccept::validateEmailVerificationHash($Params['user_pa
 	if ($accept !== false) {						
 		$chat_id = $accept->chat_id;			
 		if ($accept->wused == 0) {
-			$userID = erLhcoreClassModelUser::fetchUserByEmail($Params['user_parameters']['email'],(trim($Params['user_parameters']['email']) != '' ? trim($Params['user_parameters']['email']) : false));	
+			$userID = erLhcoreClassModelUser::fetchUserByEmail($Params['user_parameters']['email']);	
 						
 			$userAccept = erLhcoreClassUserUtils::fetchAutologinUser($userID);
 
-			if ( $userAccept !== false && $accept->ctime > (time() - erLhcoreClassModelChatConfig::fetch('accept_chat_link_timeout')->current_value ) ) {
-				$accept->wused = 1;
-				$accept->saveThis();
-				
+			// claim() is atomic, `wused` check above alone let parallel requests log in several times
+			if ( $userAccept !== false && $accept->ctime > (time() - erLhcoreClassModelChatConfig::fetch('accept_chat_link_timeout')->current_value ) && $accept->claim() === true) {
 				erLhcoreClassUser::instance()->setLoggedUser($userAccept->id);
 				erLhcoreClassModule::redirect('chat/single','/'.$chat_id);
 				exit;

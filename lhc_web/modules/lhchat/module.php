@@ -355,11 +355,6 @@ $ViewList['chattabs'] = array(
     'functions' => array( 'allowchattabs' )
     );
 
-$ViewList['chattabschrome'] = array(
-    'params' => array(),
-    'uparams' => array('mode')
-);
-
 $ViewList['single'] = array(
     'params' => array('chat_id'),
     'functions' => array( 'singlechatwindow' )
@@ -560,7 +555,7 @@ $ViewList['userclosechat'] = array(
 $ViewList['onlineusers'] = array(
     'params' => array(),
     'ajax' => true,
-    'uparams' => array('clear_list','method','deletevisitor','timeout','csfr','department','maxrows','country','timeonsite','department_dpgroups','nochat'),
+    'uparams' => array('clear_list','method','deletevisitor','timeout','csfr','department','maxrows','country','timeonsite','department_dpgroups','nochat','vid'),
     'functions' => array( 'use_onlineusers' ),
     'multiple_arguments' => array(
         'department',
@@ -691,7 +686,6 @@ $FunctionList['allowreopenremote'] = array('explain' =>'Allow operator to reopen
 $FunctionList['allowtransfertoanyuser'] = array('explain' =>'Allow operator to transfer chat to any online operator, not only their own department users');
 $FunctionList['allowtransferdirectly'] = array('explain' =>'Allow operator to transfer chat directly to other operator');
 $FunctionList['use_onlineusers'] = array('explain' =>'Allow operator to view online visitors');
-$FunctionList['chattabschrome'] = array('explain' =>'Allow operator to use chrome extension');
 $FunctionList['canchangechatstatus'] = array('explain' =>'Allow operator to change chat status');
 $FunctionList['administrateinvitations'] = array('explain' =>'Allow operator to change pro active invitations');
 $FunctionList['administratecampaigs'] = array('explain' =>'Allow operator to change pro active campaigns');
@@ -724,6 +718,7 @@ $FunctionList['changedepartment'] = array('explain' => 'Allow operator to change
 $FunctionList['subject_chats'] = array('explain' => 'Allow operator see subject filtered chats');
 $FunctionList['subject_chats_options'] = array('explain' => 'Allow operator to choose what subjects should be applied as filter');
 $FunctionList['export_chats'] = array('explain' => 'Allow operator to export filtered chats');
+$FunctionList['export_chats_json'] = array('explain' => 'Allow operator to export filtered chats as JSON with all related data (messages, visitor profile, footprint, attached files content)');
 $FunctionList['htmlbbcodeenabled'] = array('explain' => 'Allow operator to use [html] bbcode.');
 $FunctionList['metamsgenabled'] = array('explain' => 'Allow operator to use meta_msg in message add interface.');
 $FunctionList['seeip'] = array('explain' => 'Allow operator to see full IP');

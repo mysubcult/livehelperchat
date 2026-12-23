@@ -880,7 +880,7 @@
           },
           {
             "name": "prefill_fields",
-            "description": "What fields to prefill E.g messages_statistic, subject, link, time_created_front, department_name, plain_user_name, product_name, n_official, n_off_full, wait_time_pending, wait_time_seconds, cls_time_front, tatus_sub_sub, can_edit_chat, unread_time, chat_actions",
+            "description": "What fields to prefill E.g messages_statistic, subject, link, time_created_front, department_name, plain_user_name, product_name, n_official, n_off_full, wait_time_pending, wait_time_seconds, cls_time_front, tatus_sub_sub, unread_time, chat_actions",
             "required": false,
             "type": "string",
             "in": "query"
@@ -5115,12 +5115,6 @@
           "required": false,
           "description": "Operator goes offline because of inactivity. This field is not updatable."
       },
-      "xmpp_username": {
-          "type": "string",
-          "default": false,
-          "required": false,
-          "description": "XMPP username."
-      },
       "rec_per_req": {
           "type": "boolean",
           "default": false,
@@ -6342,16 +6336,6 @@
           "required": false,
           "example": null,
           "description": "E-mail"
-        },
-        "XMPPRecipients": {
-          "type": "string",
-          "nullable": true,
-          "example": null
-        },
-        "XMPPRecipientsGroup": {
-          "type": "string",
-          "nullable": true,
-          "example": null
         },
         "Identifier": {
           "type": "string",

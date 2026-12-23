@@ -219,14 +219,8 @@ class erLhcoreClassRestAPIHandler
             if ($user instanceof erLhcoreClassModelUser){
 
                 // User based authentication has to respect the same IP restrictions as a regular back office login
-                $passwordData = (array)erLhcoreClassModelChatConfig::fetch('password_data')->data;
-
-                if (isset($passwordData['allow_login_from_ip']) && $passwordData['allow_login_from_ip'] != '') {
-                    $bypassIpUserIds = (isset($passwordData['bypass_ip_user_id']) && $passwordData['bypass_ip_user_id'] != '') ? explode(',', str_replace(' ', '', $passwordData['bypass_ip_user_id'])) : array();
-
-                    if (!in_array((string)$user->id, $bypassIpUserIds) && !erLhcoreClassIPDetect::isIgnored(erLhcoreClassIPDetect::getIP(), explode(',', $passwordData['allow_login_from_ip']))) {
-                        throw new Exception(erTranslationClassLhTranslation::getInstance()->getTranslation('lhrestapi/validation', 'Authorization failed!'));
-                    }
+                if (erLhcoreClassUserUtils::isLoginIpAllowed() == false) {
+                    throw new Exception(erTranslationClassLhTranslation::getInstance()->getTranslation('lhrestapi/validation', 'Authorization failed!'));
                 }
 
                 self::$apiKey = new erLhAbstractModelRestAPIKey();
@@ -901,18 +895,91 @@ class erLhcoreClassRestAPIHandler
         return !in_array($chat->dep_id, $dep);
     }
 
+    /**
+     * Can API user assign a record (e.g. survey item) to this department.
+     * Same rules as writing to a chat of that department: department has to be assigned
+     * (unless user has all departments) and not be read only.
+     */
+    public static function hasAccessToWriteDepartment($depId)
+    {
+        $depId = (int)$depId;
+
+        if (self::$apiKey->user->all_departments == 0) {
+            $userDepartaments = erLhcoreClassUserDep::getUserDepartaments(self::$apiKey->user->id, self::$apiKey->user->cache_version);
+            if (!in_array($depId, $userDepartaments)) {
+                return false;
+            }
+        }
+
+        return !in_array($depId, erLhcoreClassUserDep::getUserReadDepartments(self::$apiKey->user->id, self::$apiKey->user->cache_version));
+    }
+
+    /**
+     * Departments API user can manage (read/edit/delete). Mirrors lhdepartment web UI.
+     *
+     * @return true|array true - all departments, otherwise list of department id's ([-1] if none assigned)
+     */
+    public static function getManageableDepartments()
+    {
+        if (self::hasAccessTo('lhdepartment', 'manageall') === true) {
+            return true;
+        }
+
+        return erLhcoreClassUserDep::parseUserDepartmetnsForFilter(self::$apiKey->user->id, self::$apiKey->user->cache_version);
+    }
+
+    public static function hasAccessToDepartment($depId)
+    {
+        $departments = self::getManageableDepartments();
+        return $departments === true || in_array((int)$depId, $departments);
+    }
+
     public static function hasAccessTo($module, $functions, $returnLimitation = false)
     {
         $AccessArray = erLhcoreClassRole::accessArrayByUserID( self::$apiKey->user->id );
 
+        return self::hasAccessToByAccessArray($AccessArray, $module, $functions, $returnLimitation);
+    }
+
+    /**
+     * Must stay in sync with erLhcoreClassUser::hasAccessTo so REST API and web UI
+     * apply identical rules, including `ex_perm` (exclude permission) entries.
+     */
+    public static function hasAccessToByAccessArray($AccessArray, $module, $functions, $returnLimitation = false)
+    {
+        // Was permission granted directly to the module function
+        $explicitGranted = false;
+        if (is_string($module)) {
+            if (is_string($functions)) {
+                $explicitGranted = isset($AccessArray[$module][$functions]);
+            } elseif (is_array($functions) && !empty($functions)) {
+                $explicitGranted = true;
+                foreach ($functions as $function) {
+                    if (!isset($AccessArray[$module][$function])) {
+                        $explicitGranted = false;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Explicit permission overrides any exclude permission
+        if ($explicitGranted == false && is_string($module) && (
+                (is_string($functions) && isset($AccessArray['ex_perm'][$module][$functions])) ||
+                (is_array($functions) && !empty($functions) && isset($AccessArray['ex_perm'][$module][$functions[0]]))
+            )
+        ) {
+            return false;
+        }
+
         // Global rights
-        if (isset($AccessArray['*']['*']) || isset($AccessArray[$module]['*']))
+        if ((isset($AccessArray['*']['*']) || isset($AccessArray[$module]['*'])) && ($returnLimitation === false || is_array($functions) || !isset($AccessArray[$module][$functions])))
         {
             if ($returnLimitation === false) {
                 return true;
             } elseif (isset($AccessArray[$module]['*']) && !is_bool($AccessArray[$module]['*'])) {
                 return $AccessArray[$module]['*'];
-            } elseif ($AccessArray['*']['*'] && !is_bool($AccessArray['*']['*'])) {
+            } elseif (isset($AccessArray['*']['*']) && !is_bool($AccessArray['*']['*'])) {
                 return $AccessArray['*']['*'];
             } else {
                 return true;
@@ -920,7 +987,7 @@ class erLhcoreClassRestAPIHandler
         }
 
         // Provided rights have to be set
-        if (is_array($functions))
+        if (is_array($functions) && count($functions) > 1)
         {
             foreach ($functions as $function)
             {
@@ -929,6 +996,12 @@ class erLhcoreClassRestAPIHandler
             }
 
         } else {
+
+            if (is_array($functions) && empty($functions)) {
+                return true;
+            }
+
+            $functions = is_array($functions) ? $functions[0] : $functions;
             if (!isset($AccessArray[$module][$functions])) {
                 return false;
             } elseif (isset($AccessArray[$module][$functions]) && $returnLimitation === true && !is_bool($AccessArray[$module][$functions])) {
@@ -954,8 +1027,15 @@ class erLhcoreClassRestAPIHandler
      */
     public static function validateDepartaments()
     {
-        $departaments = erLhcoreClassModelDepartament::getList();
-        $departamentsCount = erLhcoreClassModelDepartament::getCount();
+        $filter = array();
+
+        $userDepartments = self::getManageableDepartments();
+        if ($userDepartments !== true) {
+            $filter['filterin']['id'] = $userDepartments;
+        }
+
+        $departaments = erLhcoreClassModelDepartament::getList($filter);
+        $departamentsCount = erLhcoreClassModelDepartament::getCount($filter);
         
         // Chats list
         return array(
