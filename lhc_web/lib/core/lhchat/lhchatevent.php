@@ -15,6 +15,11 @@ class erLhcoreClassChatEvent
      */
     public static function logEvents($events, erLhcoreClassModelChatOnlineUser $vid)
     {
+        // Events come from the visitor
+        $events = array_filter($events, function ($event) {
+            return is_array($event) && isset($event['id']) && (is_string($event['id']) || is_int($event['id'])) && (!isset($event['val']) || is_scalar($event['val']));
+        });
+
         $ids = array();
         
         foreach ($events as $event) {
@@ -223,7 +228,7 @@ class erLhcoreClassChatEvent
             ),
         );
 
-        foreach (erLhcoreClassDepartament::getWeekDays() as $dayShort => $dayLong) {
+        foreach (\LiveHelperChat\Validators\DepartmentValidator::getWeekDays() as $dayShort => $dayLong) {
             $definition[$dayShort] = new ezcInputFormDefinitionElement(
                 ezcInputFormDefinitionElement::OPTIONAL, 'boolean'
             );
@@ -284,7 +289,7 @@ class erLhcoreClassChatEvent
 
         if ($params['obj']->repetitiveness == erLhAbstractModelProactiveChatInvitation::REP_DAILY) {
             $activeDays = [];
-            foreach (erLhcoreClassDepartament::getWeekDays() as $dayShort => $dayLong) {
+            foreach (\LiveHelperChat\Validators\DepartmentValidator::getWeekDays() as $dayShort => $dayLong) {
                 if ($form->hasValidData( $dayShort ) && $form->{$dayShort} == true) {
 
                     if ($form->hasValidData( $dayShort . 'StartTime' ) && $form->{$dayShort . 'StartTime'} != '') {
